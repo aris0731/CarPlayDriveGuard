@@ -116,15 +116,15 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             if let alert {
                 let cpAlert = CarPlayTemplateBuilder.makeNavigationAlert(
                     for: alert,
-                    onDismiss: { mapTemplate.dismissNavigationAlert(animated: true, completion: nil) },
+                    onDismiss: { mapTemplate.dismissNavigationAlert(animated: true) { _ in } },
                     onMuteToggle: {
                         AppState.shared.voiceAlertsEnabled.toggle()
-                        mapTemplate.dismissNavigationAlert(animated: true, completion: nil)
+                        mapTemplate.dismissNavigationAlert(animated: true) { _ in }
                     }
                 )
                 mapTemplate.present(navigationAlert: cpAlert, animated: true)
             } else {
-                mapTemplate.dismissNavigationAlert(animated: true, completion: nil)
+                mapTemplate.dismissNavigationAlert(animated: true) { _ in }
             }
         }
 
@@ -174,7 +174,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             let previewAlert = ActiveRoadAlert(id: poi.id, poi: poi, distanceMeters: meters, isOverspeeding: false)
             let cpAlert = CarPlayTemplateBuilder.makeNavigationAlert(
                 for: previewAlert,
-                onDismiss: { [weak self] in self?.rootMapTemplate?.dismissNavigationAlert(animated: true, completion: nil) },
+                onDismiss: { [weak self] in self?.rootMapTemplate?.dismissNavigationAlert(animated: true) { _ in } },
                 onMuteToggle: { AppState.shared.voiceAlertsEnabled.toggle() }
             )
             rootMapTemplate?.present(navigationAlert: cpAlert, animated: true)
