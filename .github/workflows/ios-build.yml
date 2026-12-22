@@ -17,8 +17,9 @@ jobs:
 
       - name: Select latest Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer 2>/dev/null || \
-          sudo xcode-select -s $(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Using Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
       - name: Install XcodeGen
@@ -29,7 +30,8 @@ jobs:
 
       - name: Build Unsigned iOS App (iphoneos Release)
         run: |
-          xcodebuild \
+          set -o pipefail
+          if ! xcodebuild \
             -project DriveGuardCarPlay.xcodeproj \
             -scheme DriveGuardApp \
             -configuration Release \
@@ -40,7 +42,13 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="" \
-            build
+            build 2>&1 | tee xcodebuild.log; then
+            echo "=== COMPILER ERRORS ==="
+            grep -E "error:|fatal error:" xcodebuild.log | head -n 25 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Package Unsigned IPA
         run: |
@@ -65,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-ipa"
-          NOTES="DriveGuard TW (Apple CarPlay + iOS 26 Widget) 自動編譯未簽章 IPA（Commit: ${GITHUB_SHA::7}）。可搭配 Sideloadly / AltStore / SideStore / TrollStore 簽章安裝。"
+          NOTES="DriveGuard TW (Apple CarPlay + 高德風格 3D 導航 + 全台警政署測速 + TDX 路況/充電站 + iOS 26 Widget) 自動編譯未簽章 IPA（Commit: ${GITHUB_SHA::7}）。可搭配 Sideloadly / AltStore / SideStore / TrollStore 簽章安裝。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/DriveGuardTW-unsigned.ipa --clobber
             gh release edit "$TAG" --notes "$NOTES"
