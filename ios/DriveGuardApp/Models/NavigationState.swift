@@ -31,8 +31,12 @@ final class AppState: ObservableObject {
     @Published var activeRoute: MKRoute?
     @Published var isNavigating: Bool = false
     @Published var nextStepInstruction: String = ""
+    @Published var secondaryStepInstruction: String = ""
+    @Published var currentStepDistanceMeters: Double = 0
     @Published var remainingDistanceMeters: Double = 0
     @Published var remainingTimeSeconds: TimeInterval = 0
+    @Published var routeProgressFraction: Double = 0
+    @Published var lastRouteError: String?
 
     // MARK: - TDX API Settings (Optional Live Taiwan Open Data)
     @Published var tdxClientId: String = UserDefaults.standard.string(forKey: "tdx.clientId") ?? "" {

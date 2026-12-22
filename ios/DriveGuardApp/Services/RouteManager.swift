@@ -13,6 +13,7 @@ final class RouteManager {
     private init() {}
 
     func calculateRoute(to destination: POIItem) async throws -> MKRoute {
+        AppState.shared.lastRouteError = nil
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: AppState.shared.currentLocation.coordinate))
         request.destination = destination.toMKMapItem()
@@ -30,7 +31,8 @@ final class RouteManager {
         state.activeRoute = route
         state.remainingDistanceMeters = route.distance
         state.remainingTimeSeconds = route.expectedTravelTime
-        state.nextStepInstruction = route.steps.first(where: { !$0.instructions.isEmpty })?.instructions ?? "沿路線前往 \(destination.name)"
+        state.routeProgressFraction = 0
+        syncStepInstructions(for: route, progressFraction: 0, destinationName: destination.name)
         onRouteUpdated?(route, destination)
         return route
     }
@@ -42,12 +44,14 @@ final class RouteManager {
         state.isNavigating = true
         state.remainingDistanceMeters = route.distance
         state.remainingTimeSeconds = route.expectedTravelTime
-        state.nextStepInstruction = route.steps.first(where: { !$0.instructions.isEmpty })?.instructions ?? "開始導航至 \(destination.name)"
+        state.routeProgressFraction = 0
+        state.lastRouteError = nil
+        syncStepInstructions(for: route, progressFraction: 0, destinationName: destination.name)
         onRouteUpdated?(route, destination)
 
         if state.voiceAlertsEnabled {
             let mins = max(1, Int((route.expectedTravelTime / 60).rounded()))
-            SpeedAlertEngine.shared.speak(text: "開始導航前往\(destination.name)，預計行車時間 \(mins) 分鐘。")
+            SpeedAlertEngine.shared.speak(text: "開始導航前往\(destination.name)，全程約 \(mins) 分鐘，請依車道導引行駛。")
         }
     }
 
@@ -57,25 +61,65 @@ final class RouteManager {
         state.activeRoute = nil
         state.selectedDestination = nil
         state.nextStepInstruction = ""
+        state.secondaryStepInstruction = ""
+        state.currentStepDistanceMeters = 0
         state.remainingDistanceMeters = 0
         state.remainingTimeSeconds = 0
+        state.routeProgressFraction = 0
         onRouteUpdated?(nil, nil)
     }
 
-    func updateProgress(from location: CLLocation) {
+    func updateProgress(from location: CLLocation, simulatedFraction: Double? = nil) {
         let state = AppState.shared
         guard state.isNavigating, let dest = state.selectedDestination else { return }
 
+        let totalDist = max(1.0, state.activeRoute?.distance ?? location.distance(from: dest.location))
         let directMeters = location.distance(from: dest.location)
-        state.remainingDistanceMeters = directMeters
-        let speedMps = max(8.0, Double(max(state.currentSpeedKmh, 30)) / 3.6)
-        state.remainingTimeSeconds = directMeters / speedMps
 
-        if directMeters < 45 {
+        let fraction: Double
+        if let simFrac = simulatedFraction {
+            fraction = max(0, min(1, simFrac))
+            state.remainingDistanceMeters = max(0, totalDist * (1.0 - fraction))
+        } else {
+            state.remainingDistanceMeters = directMeters
+            fraction = max(0, min(1, 1.0 - (directMeters / totalDist)))
+        }
+        state.routeProgressFraction = fraction
+
+        let speedMps = max(8.0, Double(max(state.currentSpeedKmh, 30)) / 3.6)
+        state.remainingTimeSeconds = state.remainingDistanceMeters / speedMps
+
+        if let route = state.activeRoute {
+            syncStepInstructions(for: route, progressFraction: fraction, destinationName: dest.name)
+        }
+
+        if state.remainingDistanceMeters < 40 || directMeters < 40 {
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: "已抵達目的地\(dest.name)。")
+                SpeedAlertEngine.shared.speak(text: "已抵達目的地\(dest.name)，導航結束。")
             }
             stopNavigation()
+        }
+    }
+
+    private func syncStepInstructions(for route: MKRoute, progressFraction: Double, destinationName: String) {
+        let state = AppState.shared
+        let steps = route.steps.filter { !$0.instructions.isEmpty }
+        guard !steps.isEmpty else {
+            state.nextStepInstruction = "沿路線前往 \(destinationName)"
+            state.secondaryStepInstruction = "隨後抵達 \(destinationName)"
+            state.currentStepDistanceMeters = state.remainingDistanceMeters
+            return
+        }
+
+        let idx = min(steps.count - 1, Int(progressFraction * Double(steps.count)))
+        let current = steps[idx]
+        state.nextStepInstruction = current.instructions
+        state.currentStepDistanceMeters = max(20, min(state.remainingDistanceMeters, current.distance))
+
+        if idx + 1 < steps.count {
+            state.secondaryStepInstruction = "隨後 \(steps[idx + 1].instructions)"
+        } else {
+            state.secondaryStepInstruction = "隨後抵達 \(destinationName)"
         }
     }
 

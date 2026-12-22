@@ -1,7 +1,8 @@
 import CoreLocation
 import Foundation
+import MapKit
 
-/// Manages real GPS location updates and an optional simulated Taipei drive for testing CarPlay alerts indoors.
+/// Manages real GPS location updates and an optional simulated drive (follows active MKRoute if navigating!).
 @MainActor
 final class LocationManager: NSObject, ObservableObject {
     static let shared = LocationManager()
@@ -9,15 +10,16 @@ final class LocationManager: NSObject, ObservableObject {
     private let clManager = CLLocationManager()
     private var simTimer: Timer?
     private var simProgress: Double = 0
+    private var activeSimWaypoints: [CLLocationCoordinate2D] = []
 
-    /// Demo driving corridor: Civic Blvd -> Guangfu S Rd -> Keelung Rd -> Xinyi Plaza
+    /// Default demo driving corridor: Civic Blvd -> Guangfu S Rd -> Keelung Rd -> Xinyi Plaza
     private let demoWaypoints: [CLLocationCoordinate2D] = [
         CLLocationCoordinate2D(latitude: 25.0445, longitude: 121.5415),
-        CLLocationCoordinate2D(latitude: 25.0447, longitude: 121.5488), // Passes Civic/Dunhua speed cam (limit 50)
-        CLLocationCoordinate2D(latitude: 25.0444, longitude: 121.5576), // Passes Civic/Guangfu speed cam (limit 60)
-        CLLocationCoordinate2D(latitude: 25.0412, longitude: 121.5646), // Passes Zhongxiao/Keelung traffic alert
-        CLLocationCoordinate2D(latitude: 25.0398, longitude: 121.5618), // Passes Keelung Tunnel section speed cam
-        CLLocationCoordinate2D(latitude: 25.0341, longitude: 121.5665)  // Arrives at Xinyi Plaza Parking
+        CLLocationCoordinate2D(latitude: 25.0447, longitude: 121.5488),
+        CLLocationCoordinate2D(latitude: 25.0444, longitude: 121.5576),
+        CLLocationCoordinate2D(latitude: 25.0412, longitude: 121.5646),
+        CLLocationCoordinate2D(latitude: 25.0398, longitude: 121.5618),
+        CLLocationCoordinate2D(latitude: 25.0341, longitude: 121.5665)
     ]
 
     var onLocationUpdate: ((CLLocation, Int) -> Void)?
@@ -39,8 +41,9 @@ final class LocationManager: NSObject, ObservableObject {
         stopSimulatedDrive()
         AppState.shared.isSimulatingDrive = true
         simProgress = 0
+        activeSimWaypoints = extractActiveRouteWaypoints() ?? demoWaypoints
 
-        simTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        simTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.advanceSimulationStep()
             }
@@ -61,26 +64,59 @@ final class LocationManager: NSObject, ObservableObject {
         }
     }
 
+    private func extractActiveRouteWaypoints() -> [CLLocationCoordinate2D]? {
+        guard AppState.shared.isNavigating, let poly = AppState.shared.activeRoute?.polyline, poly.pointCount >= 2 else {
+            return nil
+        }
+        let count = poly.pointCount
+        let pts = poly.points()
+        let strideStep = max(1, count / 40)
+        var coords: [CLLocationCoordinate2D] = []
+        var i = 0
+        while i < count {
+            coords.append(pts[i].coordinate)
+            i += strideStep
+        }
+        if let last = coords.last,
+           abs(last.latitude - pts[count - 1].coordinate.latitude) > 0.00001 ||
+           abs(last.longitude - pts[count - 1].coordinate.longitude) > 0.00001 {
+            coords.append(pts[count - 1].coordinate)
+        }
+        return coords.count >= 2 ? coords : nil
+    }
+
     private func advanceSimulationStep() {
-        let totalSegments = demoWaypoints.count - 1
+        // Refresh waypoints if navigation started after sim began
+        if AppState.shared.isNavigating, activeSimWaypoints.count == demoWaypoints.count,
+           let routePts = extractActiveRouteWaypoints() {
+            activeSimWaypoints = routePts
+            simProgress = 0
+        }
+
+        let waypoints = activeSimWaypoints.isEmpty ? demoWaypoints : activeSimWaypoints
+        let totalSegments = waypoints.count - 1
         guard totalSegments > 0 else { return }
 
-        simProgress += 0.045
+        let stepInc = max(0.06, Double(totalSegments) / 60.0)
+        simProgress += stepInc
         if simProgress >= Double(totalSegments) {
-            simProgress = 0
+            if AppState.shared.isNavigating {
+                simProgress = Double(totalSegments) - 0.001
+            } else {
+                simProgress = 0
+            }
         }
 
         let segIndex = min(Int(simProgress), totalSegments - 1)
         let t = simProgress - Double(segIndex)
 
-        let start = demoWaypoints[segIndex]
-        let end = demoWaypoints[segIndex + 1]
+        let start = waypoints[segIndex]
+        let end = waypoints[segIndex + 1]
 
         let lat = start.latitude + (end.latitude - start.latitude) * t
         let lon = start.longitude + (end.longitude - start.longitude) * t
 
-        // Vary speed realistically between 48 and 68 km/h to exercise both normal & overspeed warnings
-        let simulatedSpeedKmh = Int((58.0 + 10.0 * sin(simProgress * 2.2)).rounded())
+        let simulatedSpeedKmh = Int((58.0 + 10.0 * sin(simProgress * 1.8)).rounded())
         let speedMetersPerSec = Double(simulatedSpeedKmh) / 3.6
         let bearing = Self.bearingDegrees(from: start, to: end)
 
@@ -94,10 +130,16 @@ final class LocationManager: NSObject, ObservableObject {
             timestamp: Date()
         )
 
-        applyLocation(location, speedKmh: simulatedSpeedKmh, heading: bearing)
+        let frac = AppState.shared.isNavigating ? (simProgress / Double(totalSegments)) : nil
+        applyLocation(location, speedKmh: simulatedSpeedKmh, heading: bearing, simulatedFraction: frac)
     }
 
-    private func applyLocation(_ location: CLLocation, speedKmh: Int, heading: CLLocationDirection) {
+    private func applyLocation(
+        _ location: CLLocation,
+        speedKmh: Int,
+        heading: CLLocationDirection,
+        simulatedFraction: Double? = nil
+    ) {
         let state = AppState.shared
         state.currentLocation = location
         state.currentSpeedKmh = max(0, speedKmh)
@@ -106,7 +148,7 @@ final class LocationManager: NSObject, ObservableObject {
         }
 
         SpeedAlertEngine.shared.evaluate(location: location, speedKmh: state.currentSpeedKmh)
-        RouteManager.shared.updateProgress(from: location)
+        RouteManager.shared.updateProgress(from: location, simulatedFraction: simulatedFraction)
         state.publishWidgetSnapshot()
         onLocationUpdate?(location, state.currentSpeedKmh)
     }
