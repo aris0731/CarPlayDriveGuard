@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DriveGuard TW — Apple CarPlay 車機互動模擬器</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="studio-header">
+      <div class="brand">
+        <span class="brand-badge">CarPlay Simulator</span>
+        <h1>DriveGuard TW — 全台測速・國道/市區路況・停車與充電助手</h1>
+      </div>
+      <div class="header-meta">
+        <span class="live-pill" id="npaBadge">⏳ 載入警政署測速中...</span>
+        <span class="live-pill tdx" id="tdxBadge">TDX：待同步（點下方填入 Key）</span>
+        <button class="win-mode-btn volvo-btn" id="btnVolvoSensus" title="切換 2019 Volvo XC60 9吋直立 Sensus 半螢幕實車比例">🚙 XC60 Sensus</button>
+        <button class="win-mode-btn" id="btnFullWindow" title="鋪滿目前視窗並可切換全螢幕">⛶ 滿版模式</button>
+        <button class="win-mode-btn accent" id="btnPopoutWindow" title="另外開啟獨立全視窗 CarPlay 視窗">↗ 另開全視窗</button>
+      </div>
+    </header>
+
+    <!-- Apple CarPlay Head-Unit Frame (supports Widescreen & 2019 Volvo XC60 Sensus 9" Portrait) -->
+    <main class="head-unit" id="headUnit">
+      <div class="bezel">
+        <!-- Volvo Sensus Top Half (Visible only in 2019 XC60 Sensus Mode) -->
+        <div class="sensus-top hidden" id="sensusTop">
+          <div class="sensus-statusbar">
+            <span class="sensus-brand">VOLVO SENSUS · 2019 XC60</span>
+            <span class="sensus-meta">室外 23°C · 藍牙已連線 · Pilot Assist</span>
+          </div>
+          <div class="sensus-tiles">
+            <div class="sensus-tile">
+              <div class="sensus-tile-title">原廠 Sensus 導航</div>
+              <div class="sensus-tile-sub">Apple CarPlay 導航使用中（此區由車機系統保留）</div>
+            </div>
+            <div class="sensus-tile">
+              <div class="sensus-tile-title">媒體 · Harman Kardon</div>
+              <div class="sensus-tile-sub" id="sensusMediaStatus">iPhone 語音測速警示待命</div>
+            </div>
+            <div class="sensus-tile compact">
+              <div class="sensus-tile-title">電話 / 行車模式</div>
+              <div class="sensus-tile-sub">Comfort 模式 · 胎壓正常</div>
+            </div>
+          </div>
+          <div class="sensus-carplay-divider">
+            <span>Apple CarPlay（2019 Sensus 原廠下半部固定區域）</span>
+          </div>
+        </div>
+
+        <div class="carplay-screen" id="carplayScreen">
+          <!-- Left CarPlay Dock -->
+          <aside class="cp-dock" aria-label="CarPlay Dock">
+            <div class="dock-status">
+              <div class="dock-time" id="dockTime">16:15</div>
+              <div class="dock-signal">
+                <span class="signal-bars"><i></i><i></i><i></i><i></i></span>
+                <span class="net-tag">5G</span>
+              </div>
+            </div>
+
+            <div class="dock-apps">
+              <button class="dock-icon active" id="dockMapBtn" title="DriveGuard 地圖 (CPMapTemplate)">
+                <span>🧭</span>
+              </button>
+              <button class="dock-icon" id="dockPoiBtn" title="附近 POI (CPGridTemplate)">
+                <span>🅿️</span>
+              </button>
+              <button class="dock-icon" id="dockDashBtn" title="CarPlay 分割儀表板 + Widget">
+                <span>▦</span>
+              </button>
+              <button class="dock-icon" id="dockDrawerBtn" title="開啟/隱藏測試與資料同步抽屜">
+                <span>⚙️</span>
+              </button>
+            </div>
+
+            <div class="dock-bottom">
+              <button class="dock-home" id="dockFullBtn" title="切換滿版 / 全螢幕模式">
+                <span>⛶</span>
+              </button>
+              <button class="dock-home" id="dockHomeBtn" title="切換全螢幕 / 分割儀表板">
+                <span class="home-grid"><i></i><i></i><i></i><i></i></span>
+              </button>
+            </div>
+          </aside>
+
+          <!-- Main CarPlay Viewport -->
+          <section class="cp-viewport" id="cpViewport">
+            <!-- Map Layer (CPWindow + MKMapView equivalent) -->
+            <div class="map-stage" id="mapStage">
+              <div id="map"></div>
+
+              <!-- CPMapTemplate Navigation Bar -->
+              <div class="cp-navbar" id="cpNavbar">
+                <div class="nav-group">
+                  <button class="cp-bar-btn" id="btnOpenPOI">附近 POI</button>
+                  <button class="cp-bar-btn" id="btnOpenSearch">搜尋</button>
+                </div>
+                <div class="nav-title" id="navTitle">DriveGuard TW</div>
+                <div class="nav-group">
+                  <button class="cp-bar-btn accent" id="btnToggleSim">模擬行駛</button>
+                  <button class="cp-bar-btn" id="btnVoiceToggle">🔊 語音開</button>
+                  <button class="cp-bar-btn full-only hidden" id="btnNativeFullscreen" title="瀏覽器真全螢幕">⛶ 全螢幕</button>
+                  <button class="cp-bar-btn full-only hidden" id="btnExitFullWindow" title="退出滿版模式 (Esc)">✕ 還原</button>
+                </div>
+              </div>
+
+              <!-- Amap-Style Turn-by-Turn Emerald Card + Next Turn Preview + Lane Guidance -->
+              <div class="amap-nav-stack hidden" id="maneuverCard">
+                <div class="amap-primary-card">
+                  <div class="amap-turn-arrow" id="maneuverArrow">↱</div>
+                  <div class="amap-turn-body">
+                    <div class="amap-turn-dist" id="maneuverDist">350 公尺</div>
+                    <div class="amap-turn-road" id="maneuverText">右轉進入 松智路</div>
+                  </div>
+                </div>
+                <div class="amap-sub-row">
+                  <div class="amap-next-turn" id="amapNextTurn">隨後 ↰ 左轉前往目的地</div>
+                  <div class="amap-lanes" id="amapLanes" aria-label="車道導引">
+                    <span class="lane-cell">↰</span>
+                    <span class="lane-cell">↑</span>
+                    <span class="lane-cell active">↑</span>
+                    <span class="lane-cell active">↱</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Amap-Style Vertical Traffic Lightbar (路況光柱條) -->
+              <div class="amap-lightbar hidden" id="amapLightbar" title="高德風格全覽路況光柱條">
+                <span class="lb-flag">🏁</span>
+                <div class="lb-track">
+                  <div class="lb-seg green" style="flex: 32"></div>
+                  <div class="lb-seg red" style="flex: 16"></div>
+                  <div class="lb-seg yellow" style="flex: 22"></div>
+                  <div class="lb-seg green" style="flex: 30"></div>
+                  <div class="lb-car-dot" id="lightbarCarDot"></div>
+                </div>
+              </div>
+
+              <!-- Amap-Style Bottom Navigation Status Bar + Along-Route Quick Search (順路搜) -->
+              <div class="amap-bottom-bar hidden" id="amapBottomBar">
+                <div class="amap-eta-block">
+                  <div class="amap-eta-main">
+                    <strong id="amapRemTime">6 分鐘</strong>
+                    <span class="amap-sep">·</span>
+                    <span id="amapRemDist">2.1 公里</span>
+                  </div>
+                  <div class="amap-eta-clock" id="amapEtaClock">預計 16:54 抵達</div>
+                </div>
+                <div class="amap-quick-actions">
+                  <button class="amap-chip" id="btnAlongParking" title="順路找停車場">🅿️ 順路停車</button>
+                  <button class="amap-chip" id="btnAlongEV" title="順路找充電站">⚡ 順路充電</button>
+                  <button class="amap-chip" id="btnToggleOverview" title="切換全覽 / 3D 導航視角">🗺️ 全覽</button>
+                  <button class="amap-chip danger" id="btnStopNav">結束</button>
+                </div>
+              </div>
+
+              <!-- Trip Preview Card (CPMapTemplate.showTripPreviews) -->
+              <div class="trip-preview-card hidden" id="tripPreviewCard">
+                <div class="trip-info">
+                  <div class="trip-badge" id="tripBadge">停車場</div>
+                  <h3 id="tripTitle">信義廣場地下停車場</h3>
+                  <p id="tripMeta">剩餘 46/380 位 · $40/時 · 約 6 分鐘 (2.1 公里)</p>
+                </div>
+                <div class="trip-actions">
+                  <button class="cp-primary-btn" id="btnStartTrip">開始導航</button>
+                  <button class="cp-secondary-btn" id="btnCancelPreview">取消</button>
+                </div>
+              </div>
+
+              <!-- Amap-Style Electronic Eye Speed Camera Sign & Road Alert Banner -->
+              <div class="cp-nav-alert hidden" id="navAlertBanner">
+                <div class="amap-speed-sign" id="alertSign">50</div>
+                <div class="alert-content">
+                  <div class="alert-title" id="alertTitle">前方測速拍照 · 限速 50</div>
+                  <div class="alert-sub" id="alertSubtitle">市民大道四段 敦化南路口（距離 260 公尺）</div>
+                  <div class="alert-progress"><span id="alertProgressBar"></span></div>
+                </div>
+                <div class="alert-actions">
+                  <button class="alert-btn primary" id="btnAlertAck">知道了</button>
+                  <button class="alert-btn" id="btnAlertMute">靜音</button>
+                </div>
+              </div>
+
+              <!-- Right-side CPMapButtons -->
+              <div class="cp-map-buttons">
+                <button class="cp-map-btn" id="btnRecenter" title="重新置中">◎</button>
+                <button class="cp-map-btn" id="btnZoomIn" title="放大">＋</button>
+                <button class="cp-map-btn" id="btnZoomOut" title="縮小">－</button>
+                <button class="cp-map-btn" id="btnToggleLayers" title="顯示/隱藏測速圖層">📷</button>
+              </div>
+
+              <!-- Speedometer HUD -->
+              <div class="speed-hud" id="speedHud">
+                <div class="speed-value" id="speedVal">0</div>
+                <div class="speed-unit">km/h</div>
+                <div class="limit-pill hidden" id="limitPill">限速 50</div>
+              </div>
+            </div>
+
+            <!-- Dashboard Split Right Pane (CarPlay Dashboard + iOS 26 WidgetKit Preview) -->
+            <aside class="dashboard-pane hidden" id="dashboardPane">
+              <div class="dash-card nav-summary">
+                <div class="dash-card-header">
+                  <span>🛣️ 即時行車狀態</span>
+                  <span class="dash-pill" id="dashDriveState">待機中</span>
+                </div>
+                <div class="dash-route-name" id="dashRouteName">尚未設定導航目的地</div>
+                <div class="dash-route-sub" id="dashRouteSub">點選左側地圖或「附近 POI」規劃路線</div>
+              </div>
+
+              <div class="dash-card widget-card">
+                <div class="dash-card-header">
+                  <span class="widget-title">🚗 DriveGuard Widget (iOS 26)</span>
+                  <span class="widget-limit" id="widgetLimitBadge">限速 50</span>
+                </div>
+                <div class="widget-cam-row">
+                  <span class="widget-cam-icon">📷</span>
+                  <div>
+                    <div class="widget-cam-name" id="widgetCamName">搜尋最近測速點...</div>
+                    <div class="widget-cam-dist" id="widgetCamDist">距離計算中</div>
+                  </div>
+                </div>
+                <div class="widget-footer">
+                  <div class="widget-stat blue">
+                    <span>🅿️</span>
+                    <strong id="widgetParkStat">46 格</strong>
+                  </div>
+                  <div class="widget-stat green">
+                    <span>⚡</span>
+                    <strong id="widgetEvStat">6 空槍</strong>
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+            <!-- Template Overlay (CPGridTemplate / CPListTemplate / CPSearchTemplate) -->
+            <div class="template-overlay hidden" id="templateOverlay">
+              <div class="template-header">
+                <button class="cp-back-btn" id="btnTemplateBack">‹ 返回</button>
+                <h2 id="templateTitle">DriveGuard 快捷選單</h2>
+                <div class="template-spacer"></div>
+              </div>
+              <div class="template-body" id="templateBody"></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Volvo Sensus Bottom Climate Bar & Physical Home Bar (Visible only in 2019 XC60 Mode) -->
+        <div class="sensus-bottom hidden" id="sensusBottom">
+          <div class="sensus-climate">
+            <span class="climate-temp">22°</span>
+            <span class="climate-pill">🪑 加熱關</span>
+            <span class="climate-fan">❄ AUTO · 風量 3</span>
+            <span class="climate-pill">🪑 加熱關</span>
+            <span class="climate-temp">22°</span>
+          </div>
+          <div class="sensus-home-strip">
+            <button class="sensus-physical-home" id="btnSensusExit" title="返回寬螢幕車機預覽"></button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Live Taiwan Open Data & TDX Integration Bar -->
+    <section class="data-sync-bar">
+      <div class="sync-group">
+        <label for="citySelect">全台縣市：</label>
+        <select id="citySelect"></select>
+        <button class="scenario-btn primary" id="btnRefreshNPA">📷 重新抓取警政署全台測速 CSV</button>
+      </div>
+
+      <div class="sync-group tdx-group">
+        <input type="text" id="tdxClientId" placeholder="TDX Client ID" autocomplete="off" />
+        <input type="password" id="tdxClientSecret" placeholder="TDX Client Secret" autocomplete="off" />
+        <button class="scenario-btn tdx-btn" id="btnSyncTDX">🌐 同步 TDX 國道/市區路況 + 充電站</button>
+      </div>
+    </section>
+
+    <!-- Developer Test Controls & Live CarPlay Event Inspector -->
+    <section class="dev-console">
+      <div class="console-controls">
+        <div class="control-block">
+          <label for="speedSlider">
+            測試車速控制：<strong id="sliderSpeedLabel">58 km/h</strong>
+            <span class="hint">（拖超過速限可立刻觸發超速紅牌 + 語音）</span>
+          </label>
+          <input type="range" id="speedSlider" min="0" max="120" value="58" />
+        </div>
+
+        <div class="quick-scenarios">
+          <button class="scenario-btn primary" id="scSimDrive">▶ 啟動台北市民大道模擬行駛</button>
+          <button class="scenario-btn danger" id="scTriggerOverspeed">🚨 模擬超速經過最近真實測速點</button>
+          <button class="scenario-btn" id="scQuickParking">🅿️ 快速導航至信義廣場停車場</button>
+          <button class="scenario-btn" id="scToggleDashboard">▦ 切換 CarPlay 分割儀表板</button>
+        </div>
+      </div>
+
+      <div class="event-log-panel">
+        <div class="log-header">CarPlay Framework 與開放資料即時事件紀錄</div>
+        <div class="log-list" id="eventLog"></div>
+      </div>
+    </section>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="app.js"></script>
+</body>
+</html>

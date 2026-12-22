@@ -1,0 +1,1676 @@
+:root {
+  --bg: #0b0e14;
+  --panel: #151a24;
+  --bezel: #05070a;
+  --cp-bg: #111318;
+  --cp-surface: rgba(28, 31, 38, 0.92);
+  --cp-surface-solid: #1e222b;
+  --cp-border: rgba(255, 255, 255, 0.12);
+  --text: #f3f6fb;
+  --muted: #98a3b8;
+  --blue: #0a84ff;
+  --cyan: #32d2ff;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --red: #ff453a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Microsoft JhengHei", "Segoe UI", sans-serif;
+  background: radial-gradient(circle at top, #182133 0%, var(--bg) 60%);
+  color: var(--text);
+  min-height: 100vh;
+  padding: 18px 24px 28px;
+}
+
+.studio-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.studio-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-badge {
+  background: linear-gradient(135deg, var(--blue), var(--cyan));
+  color: #04101b;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.4px;
+}
+
+.studio-header h1 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.header-meta {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-meta code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--cyan);
+}
+
+.live-pill {
+  background: rgba(48, 209, 88, 0.16);
+  border: 1px solid rgba(48, 209, 88, 0.45);
+  color: #7bf09c;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.live-pill.tdx {
+  background: rgba(50, 210, 255, 0.14);
+  border-color: rgba(50, 210, 255, 0.4);
+  color: #7ce4ff;
+}
+
+.data-sync-bar {
+  background: var(--panel);
+  border: 1px solid var(--cp-border);
+  border-radius: 16px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sync-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.data-sync-bar select,
+.data-sync-bar input {
+  background: #0f131c;
+  border: 1px solid var(--cp-border);
+  color: #fff;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 13px;
+}
+
+.data-sync-bar input {
+  width: 175px;
+}
+
+.scenario-btn.tdx-btn {
+  background: linear-gradient(135deg, #0088cc, #00b8d9);
+  border-color: transparent;
+  color: #031520;
+  font-weight: 800;
+}
+
+.win-mode-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--cp-border);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.win-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.win-mode-btn.accent {
+  background: linear-gradient(135deg, var(--blue), var(--cyan));
+  border-color: transparent;
+  color: #041320;
+}
+
+.win-mode-btn.volvo-btn {
+  background: rgba(164, 184, 214, 0.16);
+  border-color: rgba(164, 184, 214, 0.45);
+  color: #dce9ff;
+}
+
+.win-mode-btn.volvo-btn.active {
+  background: linear-gradient(135deg, #2d558c, #4b7ec2);
+  border-color: #9ec5ff;
+  color: #fff;
+}
+
+/* 2019 Volvo XC60 Sensus 9" Vertical Touchscreen Mode */
+body.volvo-sensus .head-unit {
+  display: flex;
+  justify-content: center;
+}
+
+body.volvo-sensus .bezel {
+  width: 620px;
+  max-width: 100%;
+  padding: 16px 16px 12px;
+  border-radius: 30px;
+  background: linear-gradient(160deg, #20252f, #090b0f 70%);
+  border: 2px solid rgba(190, 205, 225, 0.16);
+}
+
+.sensus-top {
+  background: #0d1016;
+  border-radius: 14px 14px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: none;
+  padding: 10px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sensus-statusbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: #8fa4c4;
+  letter-spacing: 0.4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sensus-brand {
+  font-weight: 800;
+  color: #d6e4f9;
+}
+
+.sensus-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sensus-tile {
+  background: linear-gradient(135deg, #1b2230, #131823);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.sensus-tile.compact {
+  padding: 8px 12px;
+}
+
+.sensus-tile-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e6eefc;
+}
+
+.sensus-tile-sub {
+  font-size: 11px;
+  color: #8e9db5;
+  margin-top: 2px;
+}
+
+.sensus-carplay-divider {
+  font-size: 10px;
+  color: #6ea8fe;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 3px 6px;
+  background: rgba(10, 132, 255, 0.12);
+  border-radius: 6px;
+  text-align: center;
+}
+
+body.volvo-sensus .carplay-screen {
+  height: 365px;
+  grid-template-columns: 58px 1fr;
+  border-radius: 0;
+  border-top: 1px solid rgba(110, 168, 254, 0.35);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+body.volvo-sensus .dock-icon {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+
+body.volvo-sensus .dock-apps {
+  gap: 8px;
+}
+
+body.volvo-sensus .dock-home {
+  width: 36px;
+  height: 34px;
+}
+
+body.volvo-sensus .cp-navbar {
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  padding: 5px 8px;
+}
+
+body.volvo-sensus .cp-bar-btn {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+body.volvo-sensus .nav-title {
+  display: none;
+}
+
+body.volvo-sensus .maneuver-card {
+  top: 52px;
+  left: 8px;
+  right: 58px;
+  padding: 8px 10px;
+}
+
+body.volvo-sensus .maneuver-dist {
+  font-size: 15px;
+}
+
+body.volvo-sensus .cp-map-buttons {
+  top: 54px;
+  right: 8px;
+  gap: 5px;
+}
+
+body.volvo-sensus .cp-map-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+}
+
+body.volvo-sensus .speed-hud {
+  right: 8px;
+  bottom: 8px;
+  padding: 7px 10px;
+  min-width: 68px;
+}
+
+body.volvo-sensus .speed-value {
+  font-size: 24px;
+}
+
+body.volvo-sensus .cp-nav-alert {
+  left: 8px;
+  bottom: 8px;
+  min-width: 0;
+  max-width: calc(100% - 88px);
+  padding: 8px 10px;
+  gap: 8px;
+}
+
+body.volvo-sensus .alert-title {
+  font-size: 13px;
+}
+
+body.volvo-sensus .alert-sub {
+  font-size: 11px;
+}
+
+body.volvo-sensus .dashboard-pane {
+  width: 215px;
+  padding: 8px;
+  gap: 8px;
+}
+
+body.volvo-sensus .dash-card {
+  padding: 10px;
+}
+
+body.volvo-sensus .dash-route-name {
+  font-size: 14px;
+}
+
+.sensus-bottom {
+  background: #0d1016;
+  border-radius: 0 0 14px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: none;
+  padding: 9px 14px 8px;
+}
+
+.sensus-climate {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #cfd9ea;
+}
+
+.climate-temp {
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.climate-pill,
+.climate-fan {
+  background: rgba(255, 255, 255, 0.07);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.sensus-home-strip {
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+}
+
+.sensus-physical-home {
+  width: 72px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(180deg, #9aa4b5, #576070);
+  cursor: pointer;
+}
+
+.dock-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.dock-home {
+  color: #fff;
+  font-size: 17px;
+}
+
+/* Full-Window CarPlay Mode (100vw x 100vh edge-to-edge) */
+body.full-window {
+  padding: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+body.full-window .studio-shell {
+  max-width: none;
+  width: 100vw;
+  height: 100vh;
+  gap: 0;
+}
+
+body.full-window .studio-header {
+  display: none;
+}
+
+body.full-window .head-unit,
+body.full-window .bezel {
+  width: 100vw;
+  height: 100vh;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000;
+}
+
+body.full-window .carplay-screen {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  border: none;
+}
+
+body.full-window .full-only {
+  display: inline-flex !important;
+  align-items: center;
+}
+
+body.full-window .data-sync-bar,
+body.full-window .dev-console {
+  display: none;
+}
+
+/* Slide-up floating drawer when user opens settings/test console inside full-window mode */
+body.full-window.drawer-open .data-sync-bar {
+  display: flex;
+  position: fixed;
+  left: 88px;
+  right: 16px;
+  bottom: 186px;
+  z-index: 900;
+  background: rgba(18, 22, 31, 0.95);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.7);
+}
+
+body.full-window.drawer-open .dev-console {
+  display: grid;
+  position: fixed;
+  left: 88px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 900;
+  background: rgba(15, 19, 28, 0.96);
+  backdrop-filter: blur(18px);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+
+/* CarPlay Head Unit Frame */
+.bezel {
+  background: linear-gradient(145deg, #252b38, #0c0e13);
+  padding: 14px;
+  border-radius: 26px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.14);
+}
+
+.carplay-screen {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  height: 540px;
+  background: var(--cp-bg);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Left CarPlay Dock */
+.cp-dock {
+  background: rgba(16, 18, 24, 0.96);
+  border-right: 1px solid var(--cp-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 8px;
+  z-index: 30;
+}
+
+.dock-status {
+  text-align: center;
+}
+
+.dock-time {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.dock-signal {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.signal-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.signal-bars i {
+  display: block;
+  width: 3px;
+  background: #fff;
+  border-radius: 1px;
+}
+
+.signal-bars i:nth-child(1) { height: 4px; }
+.signal-bars i:nth-child(2) { height: 7px; }
+.signal-bars i:nth-child(3) { height: 10px; }
+.signal-bars i:nth-child(4) { height: 13px; opacity: 0.4; }
+
+.net-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.dock-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dock-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #232834;
+  font-size: 22px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.dock-icon:hover {
+  transform: scale(1.05);
+}
+
+.dock-icon.active {
+  background: linear-gradient(135deg, #0a84ff, #0058c4);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.dock-home {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 7px);
+  gap: 4px;
+}
+
+.home-grid i {
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  border-radius: 2px;
+}
+
+/* Main Viewport */
+.cp-viewport {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.map-stage {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  background: #141923;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  background: #141923;
+}
+
+.leaflet-container {
+  background: #141923 !important;
+}
+
+.leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(80%);
+}
+
+/* CPMapTemplate Navbar */
+.cp-navbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(20, 23, 30, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--cp-border);
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+
+.nav-group {
+  display: flex;
+  gap: 8px;
+}
+
+.nav-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.cp-bar-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.cp-bar-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.cp-bar-btn.accent {
+  background: var(--blue);
+}
+
+.cp-bar-btn.running {
+  background: var(--red);
+}
+
+/* Amap (高德地圖) 3D Perspective Navigation & Emerald Guidance HUD */
+.map-stage {
+  overflow: hidden;
+  perspective: 950px;
+}
+
+.map-stage.amap-3d #map {
+  transform: rotateX(27deg) scale(1.22);
+  transform-origin: center 62%;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-stage #map {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-stage.amap-3d::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 78px;
+  z-index: 250;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(11, 16, 28, 0.88) 0%, rgba(11, 16, 28, 0) 100%);
+}
+
+/* Amap Emerald Main Turn Card + Next Turn + Lane Guidance */
+.amap-nav-stack {
+  position: absolute;
+  top: 64px;
+  left: 12px;
+  z-index: 520;
+  width: min(390px, calc(100% - 92px));
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.amap-primary-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #009c51 0%, #00753c 100%);
+  color: #fff;
+}
+
+.amap-turn-arrow {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.amap-turn-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.amap-turn-dist {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.2px;
+}
+
+.amap-turn-road {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.94;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.amap-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: rgba(12, 22, 18, 0.92);
+  backdrop-filter: blur(12px);
+}
+
+.amap-next-turn {
+  font-size: 12px;
+  color: #bfe8d1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.amap-lanes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.lane-cell {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.34);
+  font-size: 14px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.lane-cell.active {
+  background: #00c864;
+  color: #032111;
+  box-shadow: 0 0 10px rgba(0, 200, 100, 0.55);
+}
+
+/* Amap Vertical Traffic Lightbar (路況光柱條) */
+.amap-lightbar {
+  position: absolute;
+  right: 66px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 505;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: rgba(14, 18, 26, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 6px 5px;
+}
+
+.lb-flag {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.lb-track {
+  position: relative;
+  width: 10px;
+  height: 152px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.lb-seg.green { background: #00d26a; }
+.lb-seg.yellow { background: #ffb300; }
+.lb-seg.red { background: #ff3b30; }
+
+.lb-car-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #0a84ff;
+  box-shadow: 0 0 8px rgba(10, 132, 255, 0.9);
+  transition: bottom 0.4s linear;
+}
+
+/* Amap Bottom Status Bar + Along-Route Quick Search */
+.amap-bottom-bar {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  right: 106px;
+  z-index: 525;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(16, 20, 29, 0.94);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 9px 14px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.52);
+}
+
+.amap-eta-main {
+  font-size: 15px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.amap-eta-main strong {
+  color: #30e886;
+  font-size: 17px;
+}
+
+.amap-sep {
+  color: var(--muted);
+}
+
+.amap-eta-clock {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.amap-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.amap-chip {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.amap-chip:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.amap-chip.active {
+  background: var(--blue);
+  border-color: transparent;
+}
+
+.amap-chip.danger {
+  background: rgba(255, 59, 48, 0.88);
+  border-color: transparent;
+}
+
+/* Amap Electronic Eye Speed Limit Road Sign */
+.amap-speed-sign {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fff;
+  border: 5px solid #e52020;
+  color: #111;
+  font-size: 18px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.amap-speed-sign.traffic {
+  border-color: #f59e0b;
+  font-size: 20px;
+}
+
+.alert-progress {
+  height: 4px;
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 999px;
+  margin-top: 5px;
+  overflow: hidden;
+}
+
+.alert-progress span {
+  display: block;
+  height: 100%;
+  width: 65%;
+  background: #fff;
+  border-radius: 999px;
+  transition: width 0.4s linear;
+}
+
+/* Lift CPNavigationAlert cleanly above Amap Bottom Bar during active navigation */
+.map-stage.nav-active .cp-nav-alert {
+  bottom: 78px;
+}
+
+/* Amap 3D Blue-White Navigation Arrow Car Marker */
+.amap-car-arrow {
+  width: 34px;
+  height: 34px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  transform-origin: center center;
+}
+
+.amap-car-arrow .cone {
+  position: absolute;
+  top: -18px;
+  width: 36px;
+  height: 28px;
+  background: radial-gradient(ellipse at bottom, rgba(50, 173, 255, 0.55) 0%, rgba(50, 173, 255, 0) 75%);
+  clip-path: polygon(50% 100%, 0% 0%, 100% 0%);
+  pointer-events: none;
+}
+
+.amap-car-arrow .puck {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #1b9bff, #0066e6);
+  border: 3px solid #fff;
+  box-shadow: 0 4px 14px rgba(0, 118, 255, 0.65);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* Compact Amap adjustments for 2019 Volvo XC60 Sensus Half-Screen */
+body.volvo-sensus .amap-nav-stack {
+  top: 48px;
+  left: 8px;
+  width: min(320px, calc(100% - 76px));
+}
+
+body.volvo-sensus .amap-primary-card {
+  padding: 7px 10px;
+  gap: 9px;
+}
+
+body.volvo-sensus .amap-turn-arrow {
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+}
+
+body.volvo-sensus .amap-turn-dist {
+  font-size: 16px;
+}
+
+body.volvo-sensus .amap-turn-road {
+  font-size: 11px;
+}
+
+body.volvo-sensus .amap-sub-row {
+  padding: 5px 8px;
+}
+
+body.volvo-sensus .lane-cell {
+  width: 19px;
+  height: 19px;
+  font-size: 11px;
+}
+
+body.volvo-sensus .amap-lightbar {
+  right: 48px;
+  padding: 4px 3px;
+}
+
+body.volvo-sensus .lb-track {
+  width: 7px;
+  height: 108px;
+}
+
+body.volvo-sensus .amap-bottom-bar {
+  left: 8px;
+  bottom: 8px;
+  right: 82px;
+  padding: 6px 9px;
+  gap: 6px;
+}
+
+body.volvo-sensus .amap-eta-main {
+  font-size: 12px;
+}
+
+body.volvo-sensus .amap-eta-main strong {
+  font-size: 13px;
+}
+
+body.volvo-sensus .amap-chip {
+  padding: 4px 7px;
+  font-size: 10px;
+}
+
+body.volvo-sensus #btnAlongParking {
+  display: none;
+}
+
+body.volvo-sensus .map-stage.nav-active .cp-nav-alert {
+  bottom: 62px;
+}
+
+body.volvo-sensus .amap-speed-sign {
+  width: 34px;
+  height: 34px;
+  border-width: 4px;
+  font-size: 14px;
+}
+
+/* Trip Preview Card */
+.trip-preview-card {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 560;
+  width: 350px;
+  background: var(--cp-surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--cp-border);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+}
+
+.trip-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(10, 132, 255, 0.25);
+  color: var(--cyan);
+  padding: 3px 8px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.trip-info h3 {
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+
+.trip-info p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.trip-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.cp-primary-btn {
+  flex: 1;
+  background: var(--green);
+  color: #041b0b;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cp-secondary-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* CPNavigationAlert Banner (bottom-left like real CarPlay, never overlaps top Maneuver card) */
+.cp-nav-alert {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  z-index: 550;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 159, 10, 0.96);
+  color: #151004;
+  border-radius: 16px;
+  padding: 12px 14px;
+  max-width: calc(100% - 116px);
+  min-width: 300px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+}
+
+.cp-nav-alert.overspeed {
+  background: rgba(255, 59, 48, 0.97);
+  color: #fff;
+  animation: pulseAlert 0.9s infinite alternate;
+}
+
+@keyframes pulseAlert {
+  from { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.65); }
+  to { box-shadow: 0 0 0 12px rgba(255, 69, 58, 0); }
+}
+
+.alert-icon {
+  font-size: 28px;
+}
+
+.alert-content {
+  flex: 1;
+}
+
+.alert-title {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.alert-sub {
+  font-size: 12px;
+  opacity: 0.92;
+  margin-top: 2px;
+}
+
+.alert-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.alert-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.22);
+  color: inherit;
+}
+
+.alert-btn.primary {
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+}
+
+/* Right CPMapButtons */
+.cp-map-buttons {
+  position: absolute;
+  right: 14px;
+  top: 74px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-map-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-surface);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+
+.cp-map-btn:hover {
+  background: rgba(52, 58, 72, 0.95);
+}
+
+/* Speedometer HUD */
+.speed-hud {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 500;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  backdrop-filter: blur(12px);
+  border-radius: 16px;
+  padding: 10px 14px;
+  min-width: 84px;
+  text-align: center;
+}
+
+.speed-value {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.speed-hud.overspeed .speed-value {
+  color: var(--red);
+}
+
+.speed-unit {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.limit-pill {
+  margin-top: 6px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+/* Dashboard Split Right Pane */
+.dashboard-pane {
+  width: 340px;
+  background: #141720;
+  border-left: 1px solid var(--cp-border);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 540;
+}
+
+.dash-card {
+  background: #1d2230;
+  border: 1px solid var(--cp-border);
+  border-radius: 18px;
+  padding: 14px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.dash-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.dash-pill {
+  background: rgba(48, 209, 88, 0.2);
+  color: var(--green);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.dash-route-name {
+  font-size: 18px;
+  font-weight: 800;
+  margin-top: 10px;
+}
+
+.dash-route-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.widget-card {
+  background: linear-gradient(160deg, #1d273b, #151924);
+}
+
+.widget-title {
+  color: var(--cyan);
+}
+
+.widget-limit {
+  background: var(--orange);
+  color: #111;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 800;
+}
+
+.widget-limit.overspeed {
+  background: var(--red);
+  color: #fff;
+}
+
+.widget-cam-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.widget-cam-icon {
+  font-size: 26px;
+}
+
+.widget-cam-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.widget-cam-dist {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.widget-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  border-top: 1px solid var(--cp-border);
+  padding-top: 10px;
+}
+
+.widget-stat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.widget-stat.blue { background: rgba(10, 132, 255, 0.2); color: #7cc0ff; }
+.widget-stat.green { background: rgba(48, 209, 88, 0.2); color: #7bf09c; }
+
+/* Template Overlay (CPGridTemplate / CPListTemplate / CPSearchTemplate) */
+.template-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 600;
+  background: rgba(15, 18, 25, 0.96);
+  display: flex;
+  flex-direction: column;
+}
+
+.template-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--cp-border);
+}
+
+.template-header h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.cp-back-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--cyan);
+  border: none;
+  border-radius: 10px;
+  padding: 7px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.template-spacer {
+  width: 72px;
+}
+
+.template-body {
+  flex: 1;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.cp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  max-width: 720px;
+  margin: 12px auto 0;
+}
+
+.cp-grid-btn {
+  background: #202533;
+  border: 1px solid var(--cp-border);
+  border-radius: 18px;
+  padding: 24px 14px;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: transform 0.15s, background 0.15s;
+}
+
+.cp-grid-btn:hover {
+  background: #2a3144;
+  transform: translateY(-2px);
+}
+
+.cp-grid-icon {
+  font-size: 34px;
+}
+
+.cp-grid-label {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.cp-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: #1d2230;
+  border: 1px solid var(--cp-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.cp-list-row:hover {
+  background: #283044;
+}
+
+.cp-list-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cp-list-emoji {
+  font-size: 24px;
+}
+
+.cp-list-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cp-list-sub {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.cp-list-chevron {
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.search-box {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto 14px;
+  display: block;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-border);
+  background: #1d2230;
+  color: #fff;
+  font-size: 15px;
+}
+
+/* Custom Map Markers */
+.poi-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  border: 2px solid #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.poi-pin.parking { background: var(--blue); }
+.poi-pin.ev_charging { background: var(--green); color: #041d0c; }
+.poi-pin.gas_station { background: var(--orange); color: #191002; }
+.poi-pin.speed_camera { background: var(--red); }
+.poi-pin.traffic_incident { background: #ffd60a; color: #181400; }
+
+.vehicle-pin {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 8px rgba(50, 210, 255, 0.25);
+}
+
+/* Developer Console */
+.dev-console {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 14px;
+}
+
+.console-controls,
+.event-log-panel {
+  background: var(--panel);
+  border: 1px solid var(--cp-border);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.control-block label {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#speedSlider {
+  width: 100%;
+  accent-color: var(--cyan);
+  margin-bottom: 14px;
+}
+
+.quick-scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scenario-btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border: 1px solid var(--cp-border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scenario-btn:hover { background: rgba(255, 255, 255, 0.16); }
+.scenario-btn.primary { background: var(--blue); border-color: transparent; }
+.scenario-btn.danger { background: rgba(255, 69, 58, 0.22); border-color: var(--red); color: #ff9c96; }
+
+.log-header {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cyan);
+  margin-bottom: 8px;
+}
+
+.log-list {
+  height: 112px;
+  overflow-y: auto;
+  font-family: Consolas, "Cascadia Code", monospace;
+  font-size: 12px;
+  color: #c5d1e8;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (max-width: 960px) {
+  .dev-console { grid-template-columns: 1fr; }
+  .carplay-screen { height: 480px; }
+}

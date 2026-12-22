@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- CarPlay Navigation Entitlement:
+         - Xcode Simulator 可直接使用本設定測試
+         - 實機安裝 / TestFlight / App Store 須至 Apple Developer 申請核准 -->
+    <key>com.apple.developer.carplay-maps</key>
+    <true/>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.driveguard.carplay</string>
+    </array>
+</dict>
+</plist>

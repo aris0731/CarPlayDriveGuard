@@ -1,0 +1,404 @@
+import CarPlay
+import MapKit
+import UIKit
+
+/// Main CarPlay entry point for Navigation (`com.apple.developer.carplay-maps`).
+@MainActor
+final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
+    private var interfaceController: CPInterfaceController?
+    private var carWindow: CPWindow?
+    private var mapViewController: CarPlayMapViewController?
+    private var rootMapTemplate: CPMapTemplate?
+    private var navigationSession: CPNavigationSession?
+    private var activeTrip: CPTrip?
+    private var activeManeuver: CPManeuver?
+    private var searchResults: [POIItem] = []
+
+    func templateApplicationScene(
+        _ templateApplicationScene: CPTemplateApplicationScene,
+        didConnect interfaceController: CPInterfaceController,
+        to window: CPWindow
+    ) {
+        self.interfaceController = interfaceController
+        self.carWindow = window
+
+        if AppState.shared.allPOIs.isEmpty {
+            AppState.shared.allPOIs = POIRepository.shared.loadDefaultTaiwanData()
+        }
+
+        // Attach MapKit canvas to CarPlay's CPWindow
+        let mapVC = CarPlayMapViewController()
+        self.mapViewController = mapVC
+        window.rootViewController = mapVC
+
+        // Configure Root CPMapTemplate (mandatory root for Navigation entitlement)
+        // Amap-style emerald guidance banner + auto-hide navbar for compact screens (e.g. 2019 Volvo XC60 Sensus)
+        let mapTemplate = CPMapTemplate()
+        mapTemplate.mapDelegate = self
+        mapTemplate.guidanceBackgroundColor = UIColor(red: 0.0, green: 0.55, blue: 0.30, alpha: 1.0)
+        mapTemplate.automaticallyHidesNavigationBar = true
+        mapTemplate.hidesButtonsWithNavigationBar = false
+        self.rootMapTemplate = mapTemplate
+
+        configureMapTemplateButtons(mapTemplate)
+        bindServices()
+
+        interfaceController.setRootTemplate(mapTemplate, animated: true, completion: nil)
+        LocationManager.shared.requestPermissionAndStart()
+    }
+
+    func templateApplicationScene(
+        _ templateApplicationScene: CPTemplateApplicationScene,
+        didDisconnect interfaceController: CPInterfaceController,
+        from window: CPWindow
+    ) {
+        navigationSession?.cancelTrip()
+        navigationSession = nil
+        self.interfaceController = nil
+        self.carWindow = nil
+        self.mapViewController = nil
+        self.rootMapTemplate = nil
+    }
+
+    // MARK: - Buttons & Overlays
+
+    private func configureMapTemplateButtons(_ mapTemplate: CPMapTemplate) {
+        let menuButton = CPBarButton(title: "順路搜") { [weak self] _ in
+            self?.presentCategoryGrid()
+        }
+
+        let searchButton = CPBarButton(title: "搜尋") { [weak self] _ in
+            self?.presentSearchTemplate()
+        }
+
+        let simButton = CPBarButton(title: AppState.shared.isSimulatingDrive ? "停模擬" : "模擬行駛") { [weak self] _ in
+            LocationManager.shared.toggleSimulatedDrive()
+            if let template = self?.rootMapTemplate {
+                self?.configureMapTemplateButtons(template)
+            }
+        }
+
+        mapTemplate.leadingNavigationBarButtons = [menuButton, searchButton]
+        mapTemplate.trailingNavigationBarButtons = [simButton]
+
+        let overviewBtn = CPMapButton { [weak self] _ in
+            self?.mapViewController?.toggleRouteOverview()
+        }
+        overviewBtn.image = CarPlayTemplateBuilder.symbolImage("map.fill", tint: .systemGreen)
+
+        let recenterBtn = CPMapButton { [weak self] _ in
+            self?.mapViewController?.recenterOnVehicle()
+        }
+        recenterBtn.image = CarPlayTemplateBuilder.symbolImage("location.north.fill", tint: .systemCyan)
+
+        let zoomInBtn = CPMapButton { [weak self] _ in
+            self?.mapViewController?.zoom(by: 0.6)
+        }
+        zoomInBtn.image = CarPlayTemplateBuilder.symbolImage("plus.magnifyingglass", tint: .white)
+
+        let zoomOutBtn = CPMapButton { [weak self] _ in
+            self?.mapViewController?.zoom(by: 1.6)
+        }
+        zoomOutBtn.image = CarPlayTemplateBuilder.symbolImage("minus.magnifyingglass", tint: .white)
+
+        mapTemplate.mapButtons = [recenterBtn, overviewBtn, zoomInBtn, zoomOutBtn]
+    }
+
+    private func bindServices() {
+        LocationManager.shared.onLocationUpdate = { [weak self] location, _ in
+            self?.mapViewController?.updateVehicleLocation(location)
+            self?.mapViewController?.reloadPOIs()
+            self?.updateLiveNavigationEstimates()
+        }
+
+        SpeedAlertEngine.shared.onAlertChanged = { [weak self] alert in
+            guard let self, let mapTemplate = self.rootMapTemplate else { return }
+            if let alert {
+                let cpAlert = CarPlayTemplateBuilder.makeNavigationAlert(
+                    for: alert,
+                    onDismiss: { mapTemplate.dismissNavigationAlert(animated: true, completion: nil) },
+                    onMuteToggle: {
+                        AppState.shared.voiceAlertsEnabled.toggle()
+                        mapTemplate.dismissNavigationAlert(animated: true, completion: nil)
+                    }
+                )
+                mapTemplate.present(navigationAlert: cpAlert, animated: true)
+            } else {
+                mapTemplate.dismissNavigationAlert(animated: true, completion: nil)
+            }
+        }
+
+        RouteManager.shared.onRouteUpdated = { [weak self] route, _ in
+            self?.mapViewController?.displayRoute(route)
+        }
+    }
+
+    // MARK: - Template Navigation
+
+    private func presentCategoryGrid() {
+        let grid = CarPlayTemplateBuilder.makeCategoryGridTemplate(
+            onSelectCategory: { [weak self] category in
+                self?.presentPOIList(for: category)
+            },
+            onToggleSimDrive: { [weak self] in
+                LocationManager.shared.toggleSimulatedDrive()
+                self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
+                if let template = self?.rootMapTemplate {
+                    self?.configureMapTemplateButtons(template)
+                }
+            }
+        )
+        interfaceController?.pushTemplate(grid, animated: true, completion: nil)
+    }
+
+    private func presentPOIList(for category: POICategory) {
+        let listTemplate = CarPlayTemplateBuilder.makePOIListTemplate(for: category) { [weak self] poi in
+            self?.handleSelectedPOI(poi)
+        }
+        interfaceController?.pushTemplate(listTemplate, animated: true, completion: nil)
+    }
+
+    private func presentSearchTemplate() {
+        let searchTemplate = CPSearchTemplate()
+        searchTemplate.delegate = self
+        interfaceController?.pushTemplate(searchTemplate, animated: true, completion: nil)
+    }
+
+    private func handleSelectedPOI(_ poi: POIItem) {
+        interfaceController?.popToRootTemplate(animated: true, completion: nil)
+        mapViewController?.focus(on: poi)
+
+        // For speed cameras or traffic incidents, simply focus map and display alert preview
+        if poi.category == .speedCamera || poi.category == .trafficIncident {
+            let meters = Int(poi.distance(from: AppState.shared.currentLocation).rounded())
+            let previewAlert = ActiveRoadAlert(id: poi.id, poi: poi, distanceMeters: meters, isOverspeeding: false)
+            let cpAlert = CarPlayTemplateBuilder.makeNavigationAlert(
+                for: previewAlert,
+                onDismiss: { [weak self] in self?.rootMapTemplate?.dismissNavigationAlert(animated: true, completion: nil) },
+                onMuteToggle: { AppState.shared.voiceAlertsEnabled.toggle() }
+            )
+            rootMapTemplate?.present(navigationAlert: cpAlert, animated: true)
+            return
+        }
+
+        // For parking / EV charging / gas stations, calculate route & show CPMapTemplate trip preview
+        Task {
+            do {
+                let route = try await RouteManager.shared.calculateRoute(to: poi)
+                let trip = RouteManager.shared.makeCPTrip(for: poi, route: route)
+                let textConfig = CPTripPreviewTextConfiguration(
+                    startButtonTitle: "開始導航",
+                    additionalRoutesButtonTitle: nil,
+                    overviewButtonTitle: "路線總覽"
+                )
+                rootMapTemplate?.showTripPreviews([trip], textConfiguration: textConfig)
+            } catch {
+                let alert = CPAlertTemplate(titleVariants: ["無法規劃路線：\(error.localizedDescription)"], actions: [
+                    CPAlertAction(title: "確定", style: .default) { [weak self] _ in
+                        self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
+                    }
+                ])
+                interfaceController?.presentTemplate(alert, animated: true, completion: nil)
+            }
+        }
+    }
+
+    private func updateLiveNavigationEstimates() {
+        guard let session = navigationSession,
+              let trip = activeTrip,
+              let maneuver = activeManeuver,
+              AppState.shared.isNavigating else {
+            return
+        }
+
+        let estimates = RouteManager.shared.makeTravelEstimates(
+            distanceMeters: AppState.shared.remainingDistanceMeters,
+            timeRemaining: AppState.shared.remainingTimeSeconds
+        )
+        session.updateEstimates(estimates, for: maneuver)
+        rootMapTemplate?.updateEstimates(estimates, for: trip)
+    }
+}
+
+// MARK: - CPMapTemplateDelegate
+
+extension CarPlaySceneDelegate: CPMapTemplateDelegate {
+    func mapTemplate(_ mapTemplate: CPMapTemplate, selectedPreviewFor trip: CPTrip, using routeChoice: CPRouteChoice) {
+        if let route = routeChoice.userInfo as? MKRoute {
+            mapViewController?.displayRoute(route)
+        }
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, startedTrip trip: CPTrip, using routeChoice: CPRouteChoice) {
+        mapTemplate.hideTripPreviews()
+
+        guard let destination = trip.userInfo as? POIItem,
+              let route = routeChoice.userInfo as? MKRoute else {
+            return
+        }
+
+        RouteManager.shared.startNavigation(to: destination, route: route)
+
+        let session = mapTemplate.startNavigationSession(for: trip)
+        self.navigationSession = session
+        self.activeTrip = trip
+
+        let estimates = RouteManager.shared.makeTravelEstimates(
+            distanceMeters: route.distance,
+            timeRemaining: route.expectedTravelTime
+        )
+
+        // Amap-style Primary Maneuver + Secondary Next-Turn Preview
+        let meaningfulSteps = route.steps.filter { !$0.instructions.isEmpty }
+        let primaryStep = meaningfulSteps.first
+        let secondaryStep = meaningfulSteps.dropFirst().first
+
+        let primaryManeuver = CPManeuver()
+        primaryManeuver.instructionVariants = [
+            primaryStep?.instructions ?? AppState.shared.nextStepInstruction,
+            "前往 \(destination.name)"
+        ]
+        primaryManeuver.initialTravelEstimates = RouteManager.shared.makeTravelEstimates(
+            distanceMeters: primaryStep?.distance ?? route.distance,
+            timeRemaining: route.expectedTravelTime
+        )
+        primaryManeuver.symbolImage = CarPlayTemplateBuilder.symbolImage("arrow.turn.up.right", tint: .white)
+        self.activeManeuver = primaryManeuver
+
+        var upcoming: [CPManeuver] = [primaryManeuver]
+        if let nextStep = secondaryStep {
+            let secondary = CPManeuver()
+            secondary.instructionVariants = ["隨後 \(nextStep.instructions)", nextStep.instructions]
+            secondary.initialTravelEstimates = RouteManager.shared.makeTravelEstimates(
+                distanceMeters: nextStep.distance,
+                timeRemaining: max(30, route.expectedTravelTime * 0.5)
+            )
+            secondary.symbolImage = CarPlayTemplateBuilder.symbolImage("arrow.up.right", tint: .white)
+            upcoming.append(secondary)
+        }
+
+        // Native CarPlay Lane Guidance (iOS 18.0+, feeds supported HUD / Instrument Cluster)
+        if #available(iOS 18.0, *) {
+            let leftLane = CPLane(
+                angles: [Measurement(value: -90, unit: .degrees)]
+            )
+            let midLane = CPLane(
+                angles: [Measurement(value: 0, unit: .degrees)],
+                highlightedAngle: Measurement(value: 0, unit: .degrees),
+                isPreferred: true
+            )
+            let rightLane = CPLane(
+                angles: [Measurement(value: 0, unit: .degrees), Measurement(value: 90, unit: .degrees)],
+                highlightedAngle: Measurement(value: 90, unit: .degrees),
+                isPreferred: true
+            )
+            let guidance = CPLaneGuidance()
+            guidance.lanes = [leftLane, midLane, rightLane]
+            guidance.instructionVariants = ["靠右側車道行駛", "靠右"]
+            session.add([guidance])
+            session.currentLaneGuidance = guidance
+        }
+
+        session.upcomingManeuvers = upcoming
+        mapTemplate.updateEstimates(estimates, for: trip)
+        mapViewController?.recenterOnVehicle()
+    }
+
+    func mapTemplateShouldProvideNavigationMetadata(_ mapTemplate: CPMapTemplate) -> Bool {
+        true
+    }
+
+    func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) {
+        navigationSession?.cancelTrip()
+        navigationSession = nil
+        activeTrip = nil
+        activeManeuver = nil
+        RouteManager.shared.stopNavigation()
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
+        mapViewController?.pan(direction: direction)
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdatePanGestureWithTranslation translation: CGPoint, velocity: CGPoint) {
+        mapViewController?.pan(translation: translation)
+    }
+}
+
+// MARK: - CPSearchTemplateDelegate
+
+extension CarPlaySceneDelegate: CPSearchTemplateDelegate {
+    func searchTemplate(
+        _ searchTemplate: CPSearchTemplate,
+        updatedSearchText searchText: String,
+        completionHandler: @escaping ([CPListItem]) -> Void
+    ) {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            completionHandler([])
+            return
+        }
+
+        // First match local Taiwan POIs, then supplement with MKLocalSearch
+        let localMatches = AppState.shared.allPOIs.filter {
+            $0.name.localizedCaseInsensitiveContains(query) ||
+            $0.subtitle.localizedCaseInsensitiveContains(query) ||
+            $0.category.displayName.localizedCaseInsensitiveContains(query)
+        }
+
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.region = MKCoordinateRegion(
+            center: AppState.shared.currentLocation.coordinate,
+            latitudinalMeters: 15000,
+            longitudinalMeters: 15000
+        )
+
+        MKLocalSearch(request: request).start { [weak self] response, _ in
+            Task { @MainActor in
+                var merged = localMatches
+                if let mapItems = response?.mapItems {
+                    let remotePOIs = mapItems.prefix(6).enumerated().map { idx, item in
+                        POIItem(
+                            id: "search-\(idx)-\(item.name ?? "place")",
+                            name: item.name ?? query,
+                            subtitle: item.placemark.title ?? "搜尋結果",
+                            category: .parking,
+                            latitude: item.placemark.coordinate.latitude,
+                            longitude: item.placemark.coordinate.longitude,
+                            availableCount: nil,
+                            totalCount: nil,
+                            rateInfo: nil,
+                            speedLimitKmh: nil,
+                            badgeText: "地圖搜尋"
+                        )
+                    }
+                    merged.append(contentsOf: remotePOIs)
+                }
+
+                self?.searchResults = merged
+                let origin = AppState.shared.currentLocation
+                let listItems = merged.map { poi -> CPListItem in
+                    let item = CPListItem(
+                        text: poi.name,
+                        detailText: "\(poi.formattedDistance(from: origin)) · \(poi.subtitle)"
+                    )
+                    item.userInfo = poi
+                    return item
+                }
+                completionHandler(listItems)
+            }
+        }
+    }
+
+    func searchTemplate(
+        _ searchTemplate: CPSearchTemplate,
+        selectedResult item: CPListItem,
+        completionHandler: @escaping () -> Void
+    ) {
+        if let poi = item.userInfo as? POIItem {
+            handleSelectedPOI(poi)
+        }
+        completionHandler()
+    }
+}
