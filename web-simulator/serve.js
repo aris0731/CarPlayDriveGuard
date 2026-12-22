@@ -402,33 +402,40 @@ async function handleRouteProxy(urlObj, res) {
   }
 
   try {
-    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson&steps=true`;
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
     const r = await fetch(osrmUrl, { signal: AbortSignal.timeout(7000) });
     if (!r.ok) throw new Error(`OSRM HTTP ${r.status}`);
     const data = await r.json();
-    const route = data?.routes?.[0];
-    if (!route || !route.geometry?.coordinates?.length) {
+    const rawRoutes = (data?.routes || []).filter((rt) => rt.geometry?.coordinates?.length >= 2).slice(0, 3);
+    if (!rawRoutes.length) {
       throw new Error('No OSRM route found');
     }
 
-    const coords = route.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-    const rawSteps = route.legs?.[0]?.steps || [];
-    const steps = rawSteps.map((s) => ({
-      name: s.name || '前方道路',
-      distance: Math.round(s.distance || 0),
-      duration: Math.round(s.duration || 0),
-      type: s.maneuver?.type || 'continue',
-      modifier: s.maneuver?.modifier || 'straight',
-      location: s.maneuver?.location ? [s.maneuver.location[1], s.maneuver.location[0]] : null
+    const mappedRoutes = rawRoutes.map((rt, idx) => ({
+      id: `route-${idx}`,
+      label: idx === 0 ? '最快路線' : `替代方案 ${idx + 1}`,
+      distance: Math.round(rt.distance || 0),
+      duration: Math.round(rt.duration || 0),
+      coords: rt.geometry.coordinates.map(([lon, lat]) => [lat, lon]),
+      steps: (rt.legs?.[0]?.steps || []).map((s) => ({
+        name: s.name || '前方道路',
+        distance: Math.round(s.distance || 0),
+        duration: Math.round(s.duration || 0),
+        type: s.maneuver?.type || 'continue',
+        modifier: s.maneuver?.modifier || 'straight',
+        location: s.maneuver?.location ? [s.maneuver.location[1], s.maneuver.location[0]] : null
+      }))
     }));
 
+    const primary = mappedRoutes[0];
     return sendJSON(res, 200, {
       ok: true,
       provider: 'OSRM',
-      distance: Math.round(route.distance || 0),
-      duration: Math.round(route.duration || 0),
-      coords,
-      steps
+      distance: primary.distance,
+      duration: primary.duration,
+      coords: primary.coords,
+      steps: primary.steps,
+      alternatives: mappedRoutes
     });
   } catch (err) {
     // Graceful fallback polyline if OSRM is unreachable

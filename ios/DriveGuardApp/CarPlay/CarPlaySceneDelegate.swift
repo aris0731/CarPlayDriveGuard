@@ -131,6 +131,27 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         RouteManager.shared.onRouteUpdated = { [weak self] route, _ in
             self?.mapViewController?.displayRoute(route)
         }
+
+        RouteManager.shared.onFasterRouteSuggested = { [weak self] suggestion in
+            guard let self, let mapTemplate = self.rootMapTemplate else { return }
+            let switchAction = CPAlertAction(title: "切換路線", style: .default) { _ in
+                RouteManager.shared.acceptFasterRouteSuggestion()
+                mapTemplate.dismissNavigationAlert(animated: true) { _ in }
+            }
+            let keepAction = CPAlertAction(title: "維持原線", style: .cancel) { _ in
+                RouteManager.shared.dismissFasterRouteSuggestion()
+                mapTemplate.dismissNavigationAlert(animated: true) { _ in }
+            }
+            let cpAlert = CPNavigationAlert(
+                titleVariants: ["發現更快路線！省 \(suggestion.savedMinutes) 分鐘", "省 \(suggestion.savedMinutes) 分鐘"],
+                subtitleVariants: [suggestion.routeName],
+                image: CarPlayTemplateBuilder.symbolImage("arrow.triangle.branch", tint: .systemGreen),
+                primaryAction: switchAction,
+                secondaryAction: keepAction,
+                duration: 12.0
+            )
+            mapTemplate.present(navigationAlert: cpAlert, animated: true)
+        }
     }
 
     // MARK: - Template Navigation
@@ -205,14 +226,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             return
         }
 
-        // For parking / EV charging / gas stations, calculate route & show CPMapTemplate trip preview
+        // For parking / EV charging / gas stations / destinations, calculate up to 3 traffic-aware routes
         Task {
             do {
-                let route = try await RouteManager.shared.calculateRoute(to: poi)
-                let trip = RouteManager.shared.makeCPTrip(for: poi, route: route)
+                let routes = try await RouteManager.shared.calculateRoutes(to: poi)
+                let trip = RouteManager.shared.makeCPTrip(for: poi, routes: routes)
                 let textConfig = CPTripPreviewTextConfiguration(
                     startButtonTitle: "開始導航",
-                    additionalRoutesButtonTitle: nil,
+                    additionalRoutesButtonTitle: routes.count > 1 ? "其他路線 (\(routes.count))" : nil,
                     overviewButtonTitle: "路線總覽"
                 )
                 rootMapTemplate?.showTripPreviews([trip], textConfiguration: textConfig)

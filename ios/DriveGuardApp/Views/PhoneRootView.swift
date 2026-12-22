@@ -282,9 +282,16 @@ struct PhoneRootView: View {
                         .tint(markerColor(for: poi.category))
                 }
 
+                ForEach(Array(state.candidateRoutes.enumerated()), id: \.offset) { idx, cand in
+                    if idx != state.selectedRouteIndex {
+                        MapPolyline(cand.polyline)
+                            .stroke(Color.blue.opacity(0.45), lineWidth: 5)
+                    }
+                }
+
                 if let route = previewRoute ?? state.activeRoute {
                     MapPolyline(route.polyline)
-                        .stroke(Color(red: 0.0, green: 0.80, blue: 0.42), lineWidth: 6)
+                        .stroke(Color(red: 0.0, green: 0.80, blue: 0.42), lineWidth: 6.5)
                 }
             }
             .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .including([.parking, .evCharger, .gasStation]), showsTraffic: true))
@@ -372,38 +379,94 @@ struct PhoneRootView: View {
                 .controlSize(.small)
             }
 
-            HStack(spacing: 8) {
-                Button {
-                    state.homePlace = poi
-                } label: {
-                    Label(state.homePlace?.name == poi.name ? "已設為家" : "設為家", systemImage: "house.fill")
-                        .font(.caption2.weight(.semibold))
+            // Alternative route selector (up to 3 traffic-aware routes)
+            if state.candidateRoutes.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(state.candidateRoutes.enumerated()), id: \.offset) { idx, cand in
+                            let cMins = max(1, Int((cand.expectedTravelTime / 60).rounded()))
+                            let cKm = String(format: "%.1f km", cand.distance / 1000)
+                            let isSelected = idx == state.selectedRouteIndex
+                            Button {
+                                RouteManager.shared.selectCandidateRoute(at: idx)
+                                previewRoute = cand
+                                cameraPosition = .rect(cand.polyline.boundingMapRect)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(idx == 0 ? "最快 · \(cMins) 分" : "方案 \(idx + 1) · \(cMins) 分")
+                                        .font(.caption.weight(.bold))
+                                    Text(cKm)
+                                        .font(.caption2)
+                                        .opacity(0.85)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    isSelected ? Color(red: 0.0, green: 0.62, blue: 0.34) : Color(.tertiarySystemBackground),
+                                    in: RoundedRectangle(cornerRadius: 10)
+                                )
+                                .foregroundStyle(isSelected ? .white : .primary)
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.bordered)
-                .tint(.cyan)
-                .controlSize(.mini)
+            }
 
-                Button {
-                    state.workPlace = poi
-                } label: {
-                    Label(state.workPlace?.name == poi.name ? "已設公司" : "設為公司", systemImage: "building.2.fill")
-                        .font(.caption2.weight(.semibold))
+            // Quick route avoidance & favorite pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button {
+                        state.avoidHighways.toggle()
+                        Task { await planAndPreviewRoute(to: poi) }
+                    } label: {
+                        Label("避開國道", systemImage: state.avoidHighways ? "checkmark.circle.fill" : "road.lanes")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(state.avoidHighways ? .green : .secondary)
+                    .controlSize(.mini)
+
+                    Button {
+                        state.avoidTolls.toggle()
+                        Task { await planAndPreviewRoute(to: poi) }
+                    } label: {
+                        Label("避開收費", systemImage: state.avoidTolls ? "checkmark.circle.fill" : "dollarsign.circle")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(state.avoidTolls ? .green : .secondary)
+                    .controlSize(.mini)
+
+                    Button {
+                        state.homePlace = poi
+                    } label: {
+                        Label(state.homePlace?.name == poi.name ? "已設為家" : "設為家", systemImage: "house.fill")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.cyan)
+                    .controlSize(.mini)
+
+                    Button {
+                        state.workPlace = poi
+                    } label: {
+                        Label(state.workPlace?.name == poi.name ? "已設公司" : "設為公司", systemImage: "building.2.fill")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.indigo)
+                    .controlSize(.mini)
+
+                    Button {
+                        state.toggleFavorite(poi)
+                    } label: {
+                        Label(state.isFavorite(poi) ? "已收藏" : "收藏最愛", systemImage: state.isFavorite(poi) ? "star.fill" : "star")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.orange)
+                    .controlSize(.mini)
                 }
-                .buttonStyle(.bordered)
-                .tint(.indigo)
-                .controlSize(.mini)
-
-                Button {
-                    state.toggleFavorite(poi)
-                } label: {
-                    Label(state.isFavorite(poi) ? "已收藏" : "收藏最愛", systemImage: state.isFavorite(poi) ? "star.fill" : "star")
-                        .font(.caption2.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .tint(.orange)
-                .controlSize(.mini)
-
-                Spacer()
             }
         }
         .padding(.horizontal, 14)
@@ -442,7 +505,21 @@ struct PhoneRootView: View {
 
             VStack(spacing: 10) {
                 amapEmeraldManeuverCard
+                if state.isRerouting {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(.white)
+                        Text("已偏離路線，重新規劃最佳路線中...")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color.blue.opacity(0.92), in: Capsule())
+                }
                 Spacer()
+                if let suggestion = state.fasterRouteSuggestion {
+                    fasterRouteSuggestionBanner(suggestion)
+                }
                 if let alert = state.activeAlert {
                     amapSpeedCameraCard(alert: alert)
                 }
@@ -572,6 +649,41 @@ struct PhoneRootView: View {
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
         .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func fasterRouteSuggestionBanner(_ suggestion: FasterRouteSuggestion) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("發現更快避塞路線 · 省 \(suggestion.savedMinutes) 分鐘")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                Text(suggestion.routeName)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button("切換") {
+                RouteManager.shared.acceptFasterRouteSuggestion()
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.white)
+            .foregroundStyle(Color(red: 0.0, green: 0.55, blue: 0.28))
+            .controlSize(.small)
+
+            Button("略過") {
+                RouteManager.shared.dismissFasterRouteSuggestion()
+            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .controlSize(.small)
+        }
+        .padding(12)
+        .background(Color(red: 0.0, green: 0.62, blue: 0.34).opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
     }
 
     private func amapSpeedCameraCard(alert: ActiveRoadAlert) -> some View {
@@ -898,11 +1010,13 @@ struct PhoneRootView: View {
         isCalculatingRoute = true
         defer { isCalculatingRoute = false }
         do {
-            let route = try await RouteManager.shared.calculateRoute(to: poi)
+            let routes = try await RouteManager.shared.calculateRoutes(to: poi)
             previewPOI = poi
-            previewRoute = route
+            previewRoute = routes.first
             searchResults = []
-            cameraPosition = .rect(route.polyline.boundingMapRect)
+            if let first = routes.first {
+                cameraPosition = .rect(first.polyline.boundingMapRect)
+            }
         } catch {
             state.lastRouteError = "路線規劃失敗：\(error.localizedDescription)"
         }

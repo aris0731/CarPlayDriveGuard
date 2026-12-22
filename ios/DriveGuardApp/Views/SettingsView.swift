@@ -79,6 +79,13 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("導航路線偏好與智慧避塞") {
+                    Toggle("避開高速公路（國道）", isOn: $state.avoidHighways)
+                    Toggle("避開收費道路", isOn: $state.avoidTolls)
+                    Toggle("偏離路線自動重新規劃（Auto-Reroute）", isOn: $state.autoRerouteEnabled)
+                    Toggle("途中每 3 分鐘自動偵測更省時避塞路線", isOn: $state.dynamicTrafficCheckEnabled)
+                }
+
                 Section("測速與語音預警") {
                     Toggle("中文語音播報警示", isOn: $state.voiceAlertsEnabled)
                     VStack(alignment: .leading) {

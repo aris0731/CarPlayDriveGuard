@@ -1160,6 +1160,31 @@ body.volvo-sensus .amap-speed-sign {
   margin-bottom: 10px;
 }
 
+.trip-alt-routes {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.alt-route-pill {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #dce9ff;
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+}
+
+.alt-route-pill.active {
+  background: linear-gradient(135deg, #009c51, #00c864);
+  border-color: transparent;
+  color: #032111;
+}
+
 .save-pill {
   flex: 1;
   background: rgba(255, 255, 255, 0.09);

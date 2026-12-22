@@ -1087,13 +1087,26 @@ async function fetchRoadRouteTo(poi) {
     const resp = await fetch(`/api/route?${q.toString()}`);
     const data = await resp.json();
     if (resp.ok && data.ok && Array.isArray(data.coords) && data.coords.length >= 2) {
-      return {
-        coords: data.coords,
-        steps: data.steps || [],
-        totalDistance: data.distance || haversineMeters(state.vehicle.lat, state.vehicle.lon, poi.lat, poi.lon),
-        totalDuration: data.duration || 300,
-        provider: data.provider
-      };
+      const alts = Array.isArray(data.alternatives) && data.alternatives.length
+        ? data.alternatives.map((a, idx) => ({
+            label: a.label || (idx === 0 ? '最快路線' : `替代方案 ${idx + 1}`),
+            coords: a.coords,
+            steps: a.steps || [],
+            totalDistance: a.distance || 0,
+            totalDuration: a.duration || 300,
+            provider: data.provider
+          }))
+        : [
+            {
+              label: '最快路線',
+              coords: data.coords,
+              steps: data.steps || [],
+              totalDistance: data.distance || haversineMeters(state.vehicle.lat, state.vehicle.lon, poi.lat, poi.lon),
+              totalDuration: data.duration || 300,
+              provider: data.provider
+            }
+          ];
+      return { ...alts[0], alternatives: alts };
     }
   } catch (_) {}
   const midLat = (state.vehicle.lat + poi.lat) / 2 + 0.0014;
@@ -1219,10 +1232,39 @@ async function handleSelectPOI(poi) {
   document.getElementById('tripBadge').textContent = `青鳥 3D 路線 · ${CATEGORY_META[poi.category]?.label || '目的地'}`;
   document.getElementById('tripTitle').textContent = poi.name;
   document.getElementById('tripMeta').textContent = `${formatDetail(poi)} · 約 ${mins} 分鐘 (${formatDistance(routeObj.totalDistance)})`;
+  renderAlternativeRoutePills(poi, routeObj);
   updatePreviewSaveButtons();
   document.getElementById('tripPreviewCard').classList.remove('hidden');
 
-  logEvent('CPMapTemplate', `showTripPreviews([CPTrip -> ${poi.name} via ${routeObj.provider}])`);
+  logEvent('CPMapTemplate', `showTripPreviews([CPTrip -> ${poi.name} (${(routeObj.alternatives || [routeObj]).length} routes via ${routeObj.provider})])`);
+}
+
+function renderAlternativeRoutePills(poi, routeObj) {
+  const wrap = document.getElementById('tripAltRoutes');
+  if (!wrap) return;
+  const alts = routeObj.alternatives || [];
+  if (alts.length <= 1) {
+    wrap.classList.add('hidden');
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.classList.remove('hidden');
+  wrap.innerHTML = '';
+  alts.forEach((alt, idx) => {
+    const mins = Math.max(1, Math.round(alt.totalDuration / 60));
+    const km = (alt.totalDistance / 1000).toFixed(1);
+    const btn = document.createElement('button');
+    btn.className = `alt-route-pill ${idx === 0 ? 'active' : ''}`;
+    btn.textContent = `${idx === 0 ? '最快' : `方案${idx + 1}`} ${mins}分 (${km}km)`;
+    btn.onclick = () => {
+      state.activeRoute = { ...alt, alternatives: alts };
+      drawAmapTrafficRoute(state.activeRoute, true);
+      document.getElementById('tripMeta').textContent = `${formatDetail(poi)} · 約 ${mins} 分鐘 (${formatDistance(alt.totalDistance)})`;
+      wrap.querySelectorAll('.alt-route-pill').forEach((b, bi) => b.classList.toggle('active', bi === idx));
+      logEvent('CPMapTemplate', `Selected route option ${idx + 1} (${mins} min / ${km} km)`);
+    };
+    wrap.appendChild(btn);
+  });
 }
 
 function startNavigation(poi) {

@@ -35,6 +35,16 @@ enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+struct FasterRouteSuggestion: Equatable {
+    let route: MKRoute
+    let savedMinutes: Int
+    let routeName: String
+
+    static func == (lhs: FasterRouteSuggestion, rhs: FasterRouteSuggestion) -> Bool {
+        lhs.savedMinutes == rhs.savedMinutes && lhs.routeName == rhs.routeName
+    }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     static let shared = AppState()
@@ -67,8 +77,12 @@ final class AppState: ObservableObject {
 
     // MARK: - Navigation State
     @Published var selectedDestination: POIItem?
+    @Published var candidateRoutes: [MKRoute] = []
+    @Published var selectedRouteIndex: Int = 0
     @Published var activeRoute: MKRoute?
     @Published var isNavigating: Bool = false
+    @Published var isRerouting: Bool = false
+    @Published var fasterRouteSuggestion: FasterRouteSuggestion?
     @Published var nextStepInstruction: String = ""
     @Published var secondaryStepInstruction: String = ""
     @Published var currentStepDistanceMeters: Double = 0
@@ -76,6 +90,20 @@ final class AppState: ObservableObject {
     @Published var remainingTimeSeconds: TimeInterval = 0
     @Published var routeProgressFraction: Double = 0
     @Published var lastRouteError: String?
+
+    // MARK: - Route Preferences (Persisted)
+    @Published var avoidHighways: Bool = UserDefaults.standard.bool(forKey: "bluebird.route.avoidHighways") {
+        didSet { UserDefaults.standard.set(avoidHighways, forKey: "bluebird.route.avoidHighways") }
+    }
+    @Published var avoidTolls: Bool = UserDefaults.standard.bool(forKey: "bluebird.route.avoidTolls") {
+        didSet { UserDefaults.standard.set(avoidTolls, forKey: "bluebird.route.avoidTolls") }
+    }
+    @Published var autoRerouteEnabled: Bool = (UserDefaults.standard.object(forKey: "bluebird.route.autoReroute") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(autoRerouteEnabled, forKey: "bluebird.route.autoReroute") }
+    }
+    @Published var dynamicTrafficCheckEnabled: Bool = (UserDefaults.standard.object(forKey: "bluebird.route.dynamicTraffic") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(dynamicTrafficCheckEnabled, forKey: "bluebird.route.dynamicTraffic") }
+    }
 
     // MARK: - Saved Places (Home, Work, Favorites)
     @Published var homePlace: POIItem? = AppState.loadSavedPOI(forKey: "bluebird.saved.home") {
