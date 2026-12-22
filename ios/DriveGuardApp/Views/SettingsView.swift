@@ -71,6 +71,14 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("青鳥地圖外觀與導航車標") {
+                    Picker("導航車標圖示", selection: $state.vehicleIconStyle) {
+                        ForEach(VehicleIconStyle.allCases) { style in
+                            Text(style.displayName).tag(style)
+                        }
+                    }
+                }
+
                 Section("測速與語音預警") {
                     Toggle("中文語音播報警示", isOn: $state.voiceAlertsEnabled)
                     VStack(alignment: .leading) {

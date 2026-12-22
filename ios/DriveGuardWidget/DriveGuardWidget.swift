@@ -29,7 +29,7 @@ struct DriveGuardWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("DriveGuard TW", systemImage: "car.circle.fill")
+                Label("青鳥地圖", systemImage: "bird.fill")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.cyan)
                 Spacer()
@@ -92,7 +92,7 @@ struct DriveGuardWidget: Widget {
         StaticConfiguration(kind: kind, provider: DriveGuardProvider()) { entry in
             DriveGuardWidgetView(entry: entry)
         }
-        .configurationDisplayName("DriveGuard 測速與停車")
+        .configurationDisplayName("青鳥地圖 測速與停車")
         .description("在 CarPlay 儀表板小工具快速檢視前方測速照相、附近空位停車場與 EV 充電空槍。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }

@@ -1,8 +1,9 @@
-// DriveGuard TW — Interactive Apple CarPlay Simulator
-// Integrates LIVE Taiwan NPA Speed Cameras (data.gov.tw #7320) & TDX Freeway/City Traffic + EV + Parking APIs
+// 水滴地圖 (Waterdrop 3D Map) — True WebGL 3D Extruded Buildings + Apple CarPlay Simulator
+// Integrates MapLibre GL JS 3D Buildings, 5 Custom Vehicle Icons, LIVE Taiwan NPA Speed Cameras (#7320),
+// TDX Freeway/City Traffic + EV + Parking APIs, and Taiwan-wide Address Geocoding + OSRM Street Routing.
 
 const TAIWAN_CITIES = [
-  { code: 'Taipei', name: '臺北市', lat: 25.0418, lon: 121.5550 },
+  { code: 'Taipei', name: '臺北市', lat: 25.0365, lon: 121.5645 },
   { code: 'NewTaipei', name: '新北市', lat: 25.0120, lon: 121.4657 },
   { code: 'Keelung', name: '基隆市', lat: 25.1276, lon: 121.7392 },
   { code: 'Taoyuan', name: '桃園市', lat: 24.9936, lon: 121.3010 },
@@ -34,7 +35,7 @@ const DEFAULT_POIS = [
   { id: 'pk-daan-park', name: '大安森林公園地下停車場', subtitle: '台北市大安區建國南路二段 2 號', category: 'parking', lat: 25.0309, lon: 121.5364, available: 9, total: 1470, rate: '$30/時', badge: '車位吃緊' },
   { id: 'pk-songyan', name: '松山文創園區地下停車場', subtitle: '台北市信義區菸廠路 88 號', category: 'parking', lat: 25.0439, lon: 121.5612, available: 64, total: 410, rate: '$50/時', badge: '即時剩位' },
 
-  // EV Charging (City + Freeway rest stops baseline before TDX sync)
+  // EV Charging
   { id: 'ev-taipei101-sc', name: '台北 101 超充站', subtitle: '台北市信義區市府路 45 號 B3', category: 'ev_charging', lat: 25.0332, lon: 121.5639, available: 6, total: 12, rate: '$9.8/度', badge: 'CCS2 · 250kW' },
   { id: 'ev-u-power-neihu', name: 'U-POWER 內湖行忠超高速充電站', subtitle: '台北市內湖區行忠路 120 號', category: 'ev_charging', lat: 25.0628, lon: 121.5794, available: 5, total: 8, rate: '$9.5/度', badge: 'CCS1/CCS2 · 360kW' },
   { id: 'ev-evoasis-civic', name: 'EVOASUS 市民復興快充站', subtitle: '台北市大安區市民大道三段 198 號', category: 'ev_charging', lat: 25.0446, lon: 121.5428, available: 2, total: 4, rate: '$9.2/度', badge: 'CCS1/CCS2 · 180kW' },
@@ -46,7 +47,7 @@ const DEFAULT_POIS = [
   { id: 'gas-cpc-jianguo', name: '台灣中油 建國北路站', subtitle: '台北市中山區建國北路一段 90 號', category: 'gas_station', lat: 25.0504, lon: 121.5369, rate: '95無鉛 $30.5/L', badge: '直營 · 洗車' },
   { id: 'gas-formosa-xinyi', name: '全國加油站 信義永吉站', subtitle: '台北市信義區永吉路 225 號', category: 'gas_station', lat: 25.0454, lon: 121.5731, rate: '95無鉛 $30.4/L', badge: '自助折價 · 24H' },
 
-  // Baseline Traffic Incident (replaced upon TDX Live Traffic Sync)
+  // Baseline Traffic Incident
   { id: 'trf-keelung-zhongxiao', name: '忠孝東路與基隆路口 施工縮減車道', subtitle: '外側車道管制，建議提前變換車道', category: 'traffic_incident', lat: 25.0412, lon: 121.5646, badge: '道路施工' }
 ];
 
@@ -64,14 +65,154 @@ const CATEGORY_META = {
   ev_charging: { label: '充電站', emoji: '⚡' },
   gas_station: { label: '加油站', emoji: '⛽' },
   speed_camera: { label: '測速與路況', emoji: '📷' },
-  traffic_incident: { label: '路況警示', emoji: '⚠️' }
+  traffic_incident: { label: '路況警示', emoji: '⚠️' },
+  destination: { label: '全台地址/地標', emoji: '💧' }
 };
+
+// 6 Handcrafted Overhead 3D Navigation Vehicle SVGs
+const VEHICLE_ICON_SVGS = {
+  xc60: `
+    <svg viewBox="0 0 68 88" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="headBeam" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="#8beeff" stop-opacity="0.72"/>
+          <stop offset="100%" stop-color="#8beeff" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="xcBody" x1="0" y1="0" x2="1" y2="0.8">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="48%" stop-color="#dce5f0"/>
+          <stop offset="100%" stop-color="#9aa8bc"/>
+        </linearGradient>
+      </defs>
+      <!-- Thor's Hammer Headlight Beams -->
+      <polygon points="20,24 6,0 30,0 28,24" fill="url(#headBeam)"/>
+      <polygon points="40,24 38,0 62,0 48,24" fill="url(#headBeam)"/>
+      <!-- Side Mirrors -->
+      <path d="M16 36 L9 39 L11 43 L16 42 Z" fill="#dbe4f0" stroke="#fff" stroke-width="1"/>
+      <path d="M52 36 L59 39 L57 43 L52 42 Z" fill="#dbe4f0" stroke="#fff" stroke-width="1"/>
+      <!-- Volvo XC60 Sculpted SUV Body -->
+      <path d="M21 19 Q34 14 47 19 Q53 23 53 33 L53 71 Q53 80 44 81 L24 81 Q15 80 15 71 L15 33 Q15 23 21 19 Z" fill="url(#xcBody)" stroke="#ffffff" stroke-width="1.8"/>
+      <!-- Hood Creases -->
+      <path d="M24 21 L23 32 M44 21 L45 32" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.2"/>
+      <!-- Windshield + Panoramic Sunroof + Rear Glass -->
+      <path d="M20 35 Q34 29 48 35 L46 47 Q34 45 22 47 Z" fill="#162336"/>
+      <rect x="22" y="48" width="24" height="19" rx="4" fill="#0f1826" stroke="#627894" stroke-width="1"/>
+      <path d="M22 69 L46 69 L44 75 Q34 77 24 75 Z" fill="#162336"/>
+      <!-- Roof Rails -->
+      <line x1="19" y1="44" x2="19" y2="70" stroke="#f0f5fc" stroke-width="1.6" stroke-linecap="round"/>
+      <line x1="49" y1="44" x2="49" y2="70" stroke="#f0f5fc" stroke-width="1.6" stroke-linecap="round"/>
+      <!-- Thor's Hammer LED DRLs -->
+      <path d="M18 23 H26 M22 23 V26" stroke="#5ce8ff" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M42 23 H50 M46 23 V26" stroke="#5ce8ff" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Volvo Vertical L-Shaped Taillights -->
+      <path d="M17 72 V78 H24" stroke="#ff3b30" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M51 72 V78 H44" stroke="#ff3b30" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    </svg>`,
+  bluebird: `
+    <svg viewBox="0 0 80 84" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="birdWingL" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#60f0ff"/>
+          <stop offset="50%" stop-color="#0ea5e9"/>
+          <stop offset="100%" stop-color="#0369a1"/>
+        </linearGradient>
+        <linearGradient id="birdBody" x1="0.5" y1="0" x2="0.5" y2="1">
+          <stop offset="0%" stop-color="#e0f9ff"/>
+          <stop offset="40%" stop-color="#38bdf8"/>
+          <stop offset="100%" stop-color="#0284c7"/>
+        </linearGradient>
+        <radialGradient id="birdAura" cx="50%" cy="48%" r="48%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <circle cx="40" cy="42" r="34" fill="url(#birdAura)"/>
+      <!-- Left & Right Graceful Curved Feathered Wings -->
+      <path d="M36 30 C24 22 10 24 4 36 C12 37 16 40 8 44 C17 45 22 47 16 51 C26 51 33 47 37 44 Z" fill="url(#birdWingL)" stroke="#e0f7ff" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M44 30 C56 22 70 24 76 36 C68 37 64 40 72 44 C63 45 58 47 64 51 C54 51 47 47 43 44 Z" fill="url(#birdWingL)" stroke="#e0f7ff" stroke-width="1.6" stroke-linejoin="round"/>
+      <!-- Fanned Bluebird Tail Feathers -->
+      <path d="M36 52 L29 74 L36 69 L40 77 L44 69 L51 74 L44 52 Z" fill="#0284c7" stroke="#bae6fd" stroke-width="1.4" stroke-linejoin="round"/>
+      <!-- Sleek Songbird Torso & Head -->
+      <path d="M40 12 C44 17 46 25 45 36 C45 46 43 54 40 58 C37 54 35 46 35 36 C34 25 36 17 40 12 Z" fill="url(#birdBody)" stroke="#ffffff" stroke-width="1.6"/>
+      <!-- Pointed Beak -->
+      <polygon points="40,5 42.8,14 37.2,14" fill="#fbbf24" stroke="#fff" stroke-width="0.8"/>
+      <!-- Subtle Wing Highlights -->
+      <path d="M33 34 C24 30 16 32 12 36 M47 34 C56 30 64 32 68 36" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    </svg>`,
+  waterdrop: `
+    <svg viewBox="0 0 64 82" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="dropGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#8ff3ff"/>
+          <stop offset="45%" stop-color="#19b5ff"/>
+          <stop offset="100%" stop-color="#0052d4"/>
+        </linearGradient>
+        <radialGradient id="dropGlow" cx="50%" cy="55%" r="50%">
+          <stop offset="0%" stop-color="#32d2ff" stop-opacity="0.55"/>
+          <stop offset="100%" stop-color="#32d2ff" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="46" r="28" fill="url(#dropGlow)"/>
+      <path d="M32 8 C32 8 52 34 52 50 C52 62 43 72 32 72 C21 72 12 62 12 50 C12 34 32 8 32 8 Z" fill="url(#dropGrad)" stroke="#ffffff" stroke-width="2.6"/>
+      <ellipse cx="25" cy="44" rx="4.5" ry="9" transform="rotate(-18 25 44)" fill="#ffffff" fill-opacity="0.65"/>
+      <polygon points="32,27 40,47 32,42 24,47" fill="#ffffff"/>
+    </svg>`,
+  sport: `
+    <svg viewBox="0 0 64 82" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="sportBody" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ff4d5a"/>
+          <stop offset="55%" stop-color="#d90429"/>
+          <stop offset="100%" stop-color="#6b0014"/>
+        </linearGradient>
+      </defs>
+      <path d="M20 14 Q32 6 44 14 L49 32 L48 68 Q32 76 16 68 L15 32 Z" fill="url(#sportBody)" stroke="#fff" stroke-width="2"/>
+      <path d="M22 31 Q32 25 42 31 L40 50 Q32 54 24 50 Z" fill="#101826"/>
+      <rect x="29" y="14" width="6" height="58" fill="#ffffff" fill-opacity="0.22"/>
+      <line x1="18" y1="20" x2="24" y2="17" stroke="#7ce4ff" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="46" y1="20" x2="40" y2="17" stroke="#7ce4ff" stroke-width="2.5" stroke-linecap="round"/>
+      <rect x="19" y="68" width="26" height="4" rx="2" fill="#111" stroke="#ff6b6b" stroke-width="1"/>
+    </svg>`,
+  arrow: `
+    <svg viewBox="0 0 64 82" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="arrGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#47d7ff"/>
+          <stop offset="100%" stop-color="#0066ff"/>
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="46" r="24" fill="#0a84ff" fill-opacity="0.26"/>
+      <polygon points="32,10 54,66 32,54 10,66" fill="url(#arrGrad)" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="32,14 32,52 14,62" fill="#ffffff" fill-opacity="0.24"/>
+    </svg>`,
+  cyber: `
+    <svg viewBox="0 0 64 82" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="32" cy="42" r="26" fill="none" stroke="#00f5a0" stroke-width="2.5" stroke-dasharray="6 4"/>
+      <circle cx="32" cy="42" r="18" fill="#091d2b" stroke="#32d2ff" stroke-width="3"/>
+      <polygon points="32,20 43,49 32,43 21,49" fill="#00f5a0"/>
+    </svg>`
+};
+
+const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
+const STYLE_DAY = 'https://tiles.openfreemap.org/styles/liberty';
 
 let POIS = [...DEFAULT_POIS];
 
+function loadStoredJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
 const state = {
-  vehicle: { lat: 25.0445, lon: 121.5415, heading: 90 },
+  vehicle: { lat: 25.0365, lon: 121.5645, heading: 25 },
   selectedCity: 'Taipei',
+  carIcon: localStorage.getItem('waterdrop.carIcon') || 'xc60',
+  mapTheme: localStorage.getItem('waterdrop.mapTheme') || 'dark',
+  is3DEnabled: true,
   speedKmh: 58,
   voiceEnabled: true,
   simRunning: false,
@@ -82,41 +223,65 @@ const state = {
   overviewMode: false,
   previewPOI: null,
   navDestination: null,
-  activeRoute: null, // { coords: [[lat,lon]...], steps: [...], totalDistance, totalDuration }
+  activeRoute: null,
   lastSpokenAt: {},
   templateStack: [],
-  npaCount: 0
+  npaCount: 0,
+  homePlace: loadStoredJSON('bluebird.home', null),
+  workPlace: loadStoredJSON('bluebird.work', null),
+  favorites: loadStoredJSON('bluebird.favorites', []),
+  searchPickMode: null // null | 'home' | 'work' | 'favorite'
 };
 
-let map, vehicleMarker;
-let routeLayers = [];
-const poiMarkers = [];
+let map, vehicleMarker, vehicleEl;
+let poiMarkers = [];
+let mapReady = false;
 
 function init() {
   updateClock();
   setInterval(updateClock, 15000);
   populateCitySelect();
-  restoreTDXCredentials();
+  restorePreferences();
 
-  map = L.map('map', { zoomControl: false, attributionControl: false }).setView([25.0415, 121.555], 14);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-
-  const vehicleIcon = L.divIcon({
-    className: '',
-    html: '<div class="amap-car-arrow" id="amapCarArrow"><span class="cone"></span><span class="puck">▲</span></div>',
-    iconSize: [34, 34],
-    iconAnchor: [17, 17]
+  map = new maplibregl.Map({
+    container: 'map',
+    style: state.mapTheme === 'day' ? STYLE_DAY : STYLE_DARK,
+    center: [state.vehicle.lon, state.vehicle.lat],
+    zoom: 15.6,
+    pitch: 58,
+    bearing: state.vehicle.heading,
+    antialias: true
   });
-  vehicleMarker = L.marker([state.vehicle.lat, state.vehicle.lon], { icon: vehicleIcon, zIndexOffset: 1000 }).addTo(map);
 
-  map.on('moveend zoomend', () => renderPOIMarkers());
+  vehicleEl = document.createElement('div');
+  vehicleEl.className = 'vehicle-avatar';
+  vehicleEl.innerHTML = VEHICLE_ICON_SVGS[state.carIcon] || VEHICLE_ICON_SVGS.xc60;
 
-  renderPOIMarkers();
+  vehicleMarker = new maplibregl.Marker({
+    element: vehicleEl,
+    rotationAlignment: 'map',
+    pitchAlignment: 'map'
+  })
+    .setLngLat([state.vehicle.lon, state.vehicle.lat])
+    .setRotation(state.vehicle.heading)
+    .addTo(map);
+
+  map.on('style.load', () => {
+    mapReady = true;
+    installWaterdrop3DBuildings();
+    localizeLabelsToChinese();
+    if (state.activeRoute) {
+      drawAmapTrafficRoute(state.activeRoute, false);
+    }
+    renderPOIMarkers();
+  });
+
+  map.on('moveend', () => renderPOIMarkers());
+
   bindEvents();
   refreshTelemetry();
-  logEvent('CPTemplateApplicationScene', 'didConnect -> setRootTemplate(CPMapTemplate)');
+  logEvent('Waterdrop 3D Engine', 'MapLibre GL JS WebGL 3D buildings initialized (pitch 58°)');
 
-  // Support launching directly into full-window or 2019 Volvo XC60 Sensus mode via URL params
   const params = new URLSearchParams(window.location.search);
   if (params.get('fullscreen') === '1' || params.get('mode') === 'full') {
     setFullWindowMode(true);
@@ -124,8 +289,117 @@ function init() {
     setVolvoSensusMode(true);
   }
 
-  // Auto-load real Taiwan-wide NPA speed cameras (1,900+ cameras, no API key required!)
   loadNPASpeedCameras(false);
+  locateUserCurrentPosition(true);
+}
+
+function locateUserCurrentPosition(silent = false) {
+  if (!('geolocation' in navigator)) return;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      if (state.simRunning) return;
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      // Only jump if within Taiwan region bounds so VPNs outside Taiwan don't pull map away
+      if (lat >= 21.5 && lat <= 26.5 && lon >= 118.0 && lon <= 122.5) {
+        state.vehicle.lat = lat;
+        state.vehicle.lon = lon;
+        vehicleMarker.setLngLat([lon, lat]);
+        map.flyTo({
+          center: [lon, lat],
+          zoom: 16,
+          pitch: state.is3DEnabled ? 60 : 0,
+          duration: 700
+        });
+        logEvent('Geolocation', `Centered at your current location (${lat.toFixed(4)}, ${lon.toFixed(4)})`);
+        setTimeout(() => {
+          renderPOIMarkers();
+          refreshTelemetry();
+        }, 350);
+      }
+    },
+    (err) => {
+      if (!silent) logEvent('Geolocation', `Unable to get browser location: ${err.message}`);
+    },
+    { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 }
+  );
+}
+
+function installWaterdrop3DBuildings() {
+  if (!map.getSource('openmaptiles')) return;
+
+  // Find first symbol layer so 3D buildings render crisply UNDER street/place labels
+  const layers = map.getStyle().layers || [];
+  let labelLayerId;
+  for (const layer of layers) {
+    if (layer.type === 'symbol' && layer.layout && layer.layout['text-field']) {
+      labelLayerId = layer.id;
+      break;
+    }
+  }
+
+  // In Dark mode, add sleek glowing obsidian-to-ice-cyan crystal 3D extruded skyscrapers!
+  if (state.mapTheme === 'dark') {
+    if (map.getLayer('waterdrop-3d-buildings')) {
+      map.removeLayer('waterdrop-3d-buildings');
+    }
+    map.addLayer(
+      {
+        id: 'waterdrop-3d-buildings',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        type: 'fill-extrusion',
+        minzoom: 13.5,
+        filter: ['!', ['has', 'hide_3d']],
+        paint: {
+          'fill-extrusion-color': [
+            'interpolate',
+            ['linear'],
+            ['coalesce', ['get', 'render_height'], 12],
+            0, '#16253b',
+            30, '#1d3658',
+            90, '#1d4d73',
+            200, '#186f99',
+            400, '#28a9d6'
+          ],
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+          'fill-extrusion-opacity': 0.86
+        }
+      },
+      labelLayerId
+    );
+  } else {
+    // Liberty style already includes 'building-3d'; tint subtly with waterdrop polish
+    if (map.getLayer('building-3d')) {
+      map.setPaintProperty('building-3d', 'fill-extrusion-opacity', 0.85);
+    }
+  }
+
+  // Add subtle atmospheric light for crisp 3D building faces
+  try {
+    map.setLight({
+      anchor: 'viewport',
+      color: state.mapTheme === 'dark' ? '#9be8ff' : '#ffffff',
+      intensity: state.mapTheme === 'dark' ? 0.45 : 0.35
+    });
+  } catch (_) {}
+}
+
+function localizeLabelsToChinese() {
+  const layers = map.getStyle().layers || [];
+  for (const layer of layers) {
+    if (layer.type === 'symbol' && layer.layout && layer.layout['text-field']) {
+      try {
+        map.setLayoutProperty(layer.id, 'text-field', [
+          'coalesce',
+          ['get', 'name:zh-Hant'],
+          ['get', 'name:zh'],
+          ['get', 'name']
+        ]);
+      } catch (_) {}
+    }
+  }
 }
 
 function populateCitySelect() {
@@ -139,14 +413,35 @@ function populateCitySelect() {
   sel.value = state.selectedCity;
 }
 
-function restoreTDXCredentials() {
+function restorePreferences() {
   document.getElementById('tdxClientId').value = localStorage.getItem('driveguard.tdx.id') || '';
   document.getElementById('tdxClientSecret').value = localStorage.getItem('driveguard.tdx.secret') || '';
+  document.getElementById('carIconSelect').value = state.carIcon;
+  document.getElementById('btnMapTheme').textContent = state.mapTheme === 'day' ? '☀️ 日間 3D' : '🌙 夜視 3D';
+}
+
+function setCarIconStyle(iconKey) {
+  state.carIcon = VEHICLE_ICON_SVGS[iconKey] ? iconKey : 'xc60';
+  localStorage.setItem('waterdrop.carIcon', state.carIcon);
+  if (vehicleEl) {
+    vehicleEl.innerHTML = VEHICLE_ICON_SVGS[state.carIcon];
+  }
+  const sel = document.getElementById('carIconSelect');
+  if (sel) sel.value = state.carIcon;
+  logEvent('Waterdrop Vehicle', `Switched navigation car icon -> ${state.carIcon}`);
+}
+
+function toggleMapTheme() {
+  state.mapTheme = state.mapTheme === 'dark' ? 'day' : 'dark';
+  localStorage.setItem('waterdrop.mapTheme', state.mapTheme);
+  document.getElementById('btnMapTheme').textContent = state.mapTheme === 'day' ? '☀️ 日間 3D' : '🌙 夜視 3D';
+  map.setStyle(state.mapTheme === 'day' ? STYLE_DAY : STYLE_DARK);
+  logEvent('Waterdrop 3D Map', `Switched 3D style -> ${state.mapTheme === 'day' ? 'Daytime 3D Liberty' : 'Night Crystal 3D'}`);
 }
 
 async function loadNPASpeedCameras(forceRefresh = false) {
   const badge = document.getElementById('npaBadge');
-  badge.textContent = '⏳ 正在同步警政署全台測速 CSV...';
+  badge.textContent = '⏳ 正在同步警政署全台測速...';
   try {
     const resp = await fetch(`/api/npa-cameras${forceRefresh ? '?refresh=1' : ''}`);
     const data = await resp.json();
@@ -154,12 +449,12 @@ async function loadNPASpeedCameras(forceRefresh = false) {
 
     POIS = POIS.filter((p) => p.category !== 'speed_camera').concat(data.items);
     state.npaCount = data.count;
-    badge.textContent = `✅ 警政署真實測速：${data.count.toLocaleString()} 支（全台）`;
+    badge.textContent = `✅ 警政署測速：${data.count.toLocaleString()} 支`;
     logEvent('NPASpeedCameraService', `Loaded ${data.count} real Taiwan speed cameras (data.gov.tw #7320)`);
     renderPOIMarkers();
     refreshTelemetry();
   } catch (err) {
-    badge.textContent = '⚠️ 警政署連線失敗（使用備援）';
+    badge.textContent = '⚠️ 測速連線失敗';
     logEvent('NPASpeedCameraService', `Fetch error: ${err.message}`);
   }
 }
@@ -174,12 +469,12 @@ async function syncTDXLive() {
   localStorage.setItem('driveguard.tdx.secret', clientSecret);
 
   if (!clientId || !clientSecret) {
-    badge.textContent = '⚠️ 請先輸入 TDX Client ID / Secret';
+    badge.textContent = '⚠️ 請填 TDX Key';
     logEvent('TDXService', 'Missing TDX credentials (register free at tdx.transportdata.tw)');
     return;
   }
 
-  badge.textContent = `⏳ 正在同步 TDX 國道 + ${city}...`;
+  badge.textContent = `⏳ 同步 TDX ${city}...`;
   try {
     const resp = await fetch('/api/tdx/sync', {
       method: 'POST',
@@ -200,12 +495,12 @@ async function syncTDXLive() {
     }
 
     const c = data.counts;
-    badge.textContent = `✅ TDX：路況 ${c.trafficIncidents} · 充電 ${c.evStations} · 停車 ${c.parkingLots}`;
+    badge.textContent = `✅ TDX：路況 ${c.trafficIncidents} · 充電 ${c.evStations}`;
     logEvent('TDXService', `Synced ${city} + Freeway -> traffic:${c.trafficIncidents}, ev:${c.evStations}, parking:${c.parkingLots}`);
     renderPOIMarkers();
     refreshTelemetry();
   } catch (err) {
-    badge.textContent = `⚠️ TDX 同步失敗`;
+    badge.textContent = '⚠️ TDX 失敗';
     logEvent('TDXService', `Sync error: ${err.message}`);
   }
 }
@@ -236,58 +531,63 @@ function formatDistance(meters) {
 
 function formatDetail(poi) {
   if (poi.category === 'parking') {
-    const availText = typeof poi.available === 'number' && typeof poi.total === 'number'
-      ? `剩餘 ${poi.available}/${poi.total} 位`
-      : '即時車位';
+    const availText =
+      typeof poi.available === 'number' && typeof poi.total === 'number'
+        ? `剩餘 ${poi.available}/${poi.total} 位`
+        : '即時車位';
     return `${availText} · ${poi.rate || ''}`;
   }
   if (poi.category === 'ev_charging') {
-    const availText = typeof poi.available === 'number' && typeof poi.total === 'number'
-      ? `空槍 ${poi.available}/${poi.total}`
-      : '充電站';
+    const availText =
+      typeof poi.available === 'number' && typeof poi.total === 'number'
+        ? `空槍 ${poi.available}/${poi.total}`
+        : '充電站';
     return `${availText} · ${poi.badge || ''}`;
   }
   if (poi.category === 'gas_station') return `${poi.rate || ''} · ${poi.badge || ''}`;
   if (poi.category === 'speed_camera') return `速限 ${poi.speedLimit} km/h · ${poi.badge} · ${poi.subtitle}`;
+  if (poi.category === 'destination') return `${poi.subtitle}`;
   return `${poi.badge || '路況'} · ${poi.subtitle}`;
 }
 
-// Viewport-culled rendering keeps all 1,908+ Taiwan cameras silky smooth at 60 FPS!
 function renderPOIMarkers() {
-  poiMarkers.forEach((m) => map.removeLayer(m));
-  poiMarkers.length = 0;
+  if (!map) return;
+  poiMarkers.forEach((m) => m.remove());
+  poiMarkers = [];
 
-  const bounds = map.getBounds().pad(0.15);
+  const bounds = map.getBounds();
+  const center = map.getCenter();
   const inView = POIS.filter((poi) => {
     if (!state.showCameras && (poi.category === 'speed_camera' || poi.category === 'traffic_incident')) {
       return false;
     }
-    return bounds.contains([poi.lat, poi.lon]);
+    return bounds.contains([poi.lon, poi.lat]);
   });
 
-  // Prioritize non-camera POIs + nearest cameras up to 140 markers on screen
-  const center = map.getCenter();
   inView.sort(
     (a, b) =>
       haversineMeters(center.lat, center.lng, a.lat, a.lon) -
       haversineMeters(center.lat, center.lng, b.lat, b.lon)
   );
 
-  inView.slice(0, 140).forEach((poi) => {
-    let label = CATEGORY_META[poi.category].emoji;
+  inView.slice(0, 75).forEach((poi) => {
+    let label = CATEGORY_META[poi.category]?.emoji || '💧';
     if (poi.category === 'parking') label = typeof poi.available === 'number' ? `P ${poi.available}` : 'P';
     if (poi.category === 'speed_camera') label = `📷 ${poi.speedLimit}`;
     if (poi.category === 'ev_charging') label = typeof poi.available === 'number' ? `⚡ ${poi.available}` : '⚡';
 
-    const icon = L.divIcon({
-      className: '',
-      html: `<div class="poi-pin ${poi.category}">${label}</div>`,
-      iconSize: [54, 32],
-      iconAnchor: [27, 16]
-    });
+    const el = document.createElement('div');
+    el.className = `poi-pin ${poi.category}`;
+    el.textContent = label;
+    el.title = poi.name;
+    el.onclick = (e) => {
+      e.stopPropagation();
+      handleSelectPOI(poi);
+    };
 
-    const marker = L.marker([poi.lat, poi.lon], { icon }).addTo(map);
-    marker.on('click', () => handleSelectPOI(poi));
+    const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+      .setLngLat([poi.lon, poi.lat])
+      .addTo(map);
     poiMarkers.push(marker);
   });
 }
@@ -315,7 +615,7 @@ function speakZH(text) {
 function openGridTemplate() {
   state.templateStack = [{ type: 'grid' }];
   renderTemplateStack();
-  logEvent('CPInterfaceController', 'pushTemplate(CPGridTemplate: 附近 POI)');
+  logEvent('CPInterfaceController', 'pushTemplate(CPGridTemplate: 水滴地圖快捷選單)');
 }
 
 function openListTemplate(category) {
@@ -324,14 +624,83 @@ function openListTemplate(category) {
   logEvent('CPInterfaceController', `pushTemplate(CPListTemplate: ${CATEGORY_META[category].label})`);
 }
 
-function openSearchTemplate() {
+function openSearchTemplate(pickMode = null) {
+  state.searchPickMode = pickMode;
   state.templateStack = [{ type: 'search', query: '' }];
   renderTemplateStack();
-  logEvent('CPInterfaceController', 'pushTemplate(CPSearchTemplate)');
+  logEvent('CPInterfaceController', `pushTemplate(CPSearchTemplate${pickMode ? ` mode=${pickMode}` : ''})`);
+}
+
+function openFavoritesTemplate() {
+  state.searchPickMode = null;
+  state.templateStack = [{ type: 'favorites' }];
+  renderTemplateStack();
+  logEvent('CPInterfaceController', 'pushTemplate(CPListTemplate: 家・公司・最愛地點)');
+}
+
+function saveHomePlace(poi) {
+  state.homePlace = { ...poi, savedLabel: '家' };
+  localStorage.setItem('bluebird.home', JSON.stringify(state.homePlace));
+  updatePreviewSaveButtons();
+  logEvent('SavedPlaces', `Set Home (家) -> ${poi.name}`);
+}
+
+function saveWorkPlace(poi) {
+  state.workPlace = { ...poi, savedLabel: '公司' };
+  localStorage.setItem('bluebird.work', JSON.stringify(state.workPlace));
+  updatePreviewSaveButtons();
+  logEvent('SavedPlaces', `Set Work (公司) -> ${poi.name}`);
+}
+
+function isFavorited(poi) {
+  if (!poi) return false;
+  return state.favorites.some((f) => f.id === poi.id || (f.name === poi.name && Math.abs(f.lat - poi.lat) < 0.0002));
+}
+
+function toggleFavoritePlace(poi) {
+  if (!poi) return;
+  if (isFavorited(poi)) {
+    state.favorites = state.favorites.filter((f) => !(f.id === poi.id || (f.name === poi.name && Math.abs(f.lat - poi.lat) < 0.0002)));
+    logEvent('SavedPlaces', `Removed Favorite -> ${poi.name}`);
+  } else {
+    state.favorites.unshift({ ...poi });
+    logEvent('SavedPlaces', `Added Favorite -> ${poi.name}`);
+  }
+  localStorage.setItem('bluebird.favorites', JSON.stringify(state.favorites));
+  updatePreviewSaveButtons();
+}
+
+function updatePreviewSaveButtons() {
+  const poi = state.previewPOI;
+  const homeBtn = document.getElementById('btnSaveAsHome');
+  const workBtn = document.getElementById('btnSaveAsWork');
+  const favBtn = document.getElementById('btnToggleFavorite');
+  if (!poi || !homeBtn || !workBtn || !favBtn) return;
+
+  const isHome = state.homePlace && state.homePlace.name === poi.name;
+  const isWork = state.workPlace && state.workPlace.name === poi.name;
+  const fav = isFavorited(poi);
+
+  homeBtn.classList.toggle('saved', Boolean(isHome));
+  homeBtn.textContent = isHome ? '🏠 已設為家' : '🏠 設為家';
+  workBtn.classList.toggle('saved', Boolean(isWork));
+  workBtn.textContent = isWork ? '🏢 已設公司' : '🏢 設為公司';
+  favBtn.classList.toggle('saved', fav);
+  favBtn.textContent = fav ? '★ 已收藏' : '⭐ 收藏';
+}
+
+function triggerQuickHomeOrWork(kind) {
+  const saved = kind === 'home' ? state.homePlace : state.workPlace;
+  if (saved) {
+    handleSelectPOI(saved);
+  } else {
+    openSearchTemplate(kind);
+  }
 }
 
 function closeTemplates() {
   state.templateStack = [];
+  state.searchPickMode = null;
   document.getElementById('templateOverlay').classList.add('hidden');
 }
 
@@ -350,27 +719,157 @@ function renderTemplateStack() {
   body.innerHTML = '';
 
   if (top.type === 'grid') {
-    titleEl.textContent = 'DriveGuard 快捷選單';
+    titleEl.innerHTML = '<img src="bluebird-icon.png" class="inline-bird-icon" alt="" /> 青鳥地圖 快捷選單';
     const grid = document.createElement('div');
     grid.className = 'cp-grid';
     const items = [
+      { key: 'home', emoji: '🏠', label: state.homePlace ? `回家 (${state.homePlace.name.slice(0, 6)})` : '設定家' },
+      { key: 'work', emoji: '🏢', label: state.workPlace ? `去公司 (${state.workPlace.name.slice(0, 6)})` : '設定公司' },
+      { key: 'favorites', emoji: '⭐', label: `最愛地點 (${state.favorites.length})` },
       { key: 'parking', emoji: '🅿️', label: '附近停車場' },
       { key: 'ev_charging', emoji: '⚡', label: 'EV 充電站' },
       { key: 'gas_station', emoji: '⛽', label: '加油站' },
       { key: 'speed_camera', emoji: '📷', label: '測速與路況' },
-      { key: 'sim', emoji: state.simRunning ? '⏹️' : '🚗', label: state.simRunning ? '停止模擬行駛' : '模擬行駛測試' }
+      { key: 'caricon', emoji: '🚙', label: '切換導航車標' },
+      { key: 'sim', emoji: state.simRunning ? '⏹️' : '🚗', label: state.simRunning ? '停止模擬行駛' : '3D 模擬行駛' }
     ];
     items.forEach((it) => {
       const btn = document.createElement('button');
       btn.className = 'cp-grid-btn';
       btn.innerHTML = `<span class="cp-grid-icon">${it.emoji}</span><span class="cp-grid-label">${it.label}</span>`;
       btn.onclick = () => {
-        if (it.key === 'sim') {
+        if (it.key === 'home') {
+          triggerQuickHomeOrWork('home');
+        } else if (it.key === 'work') {
+          triggerQuickHomeOrWork('work');
+        } else if (it.key === 'favorites') {
+          state.templateStack.push({ type: 'favorites' });
+          renderTemplateStack();
+        } else if (it.key === 'sim') {
           toggleSimDrive();
           closeTemplates();
+        } else if (it.key === 'caricon') {
+          state.templateStack.push({ type: 'caricon' });
+          renderTemplateStack();
         } else {
           openListTemplate(it.key);
         }
+      };
+      grid.appendChild(btn);
+    });
+    body.appendChild(grid);
+  } else if (top.type === 'favorites') {
+    titleEl.textContent = '⭐ 家・公司・最愛地點';
+    const wrap = document.createElement('div');
+
+    // Home & Work fixed shortcuts
+    const hwHeader = document.createElement('div');
+    hwHeader.className = 'fav-section-title';
+    hwHeader.textContent = '常用地點（一鍵導航）';
+    wrap.appendChild(hwHeader);
+
+    const hwList = document.createElement('div');
+    hwList.className = 'cp-list';
+
+    const makeSpecialRow = (kind, emoji, label, place) => {
+      const row = document.createElement('div');
+      row.className = 'cp-list-row';
+      row.innerHTML = `
+        <div class="cp-list-left">
+          <span class="cp-list-emoji">${emoji}</span>
+          <div>
+            <div class="cp-list-title">${label}：${place ? place.name : '尚未設定'}</div>
+            <div class="cp-list-sub">${place ? `${formatDistance(haversineMeters(state.vehicle.lat, state.vehicle.lon, place.lat, place.lon))} · ${place.subtitle || ''}` : '點右側按鈕搜尋全台地址即可儲存'}</div>
+          </div>
+        </div>
+        <div class="fav-row-actions">
+          <button class="fav-mini-btn" data-act="edit">${place ? '更改' : '設定'}</button>
+        </div>
+      `;
+      row.onclick = (e) => {
+        if (e.target.dataset.act === 'edit') {
+          e.stopPropagation();
+          openSearchTemplate(kind);
+          return;
+        }
+        triggerQuickHomeOrWork(kind);
+      };
+      return row;
+    };
+
+    hwList.appendChild(makeSpecialRow('home', '🏠', '家', state.homePlace));
+    hwList.appendChild(makeSpecialRow('work', '🏢', '公司', state.workPlace));
+    wrap.appendChild(hwList);
+
+    // Custom Favorites list
+    const favHeader = document.createElement('div');
+    favHeader.className = 'fav-section-title';
+    favHeader.innerHTML = `<span>我的最愛地點 (${state.favorites.length})</span>`;
+    const addFavBtn = document.createElement('button');
+    addFavBtn.className = 'fav-mini-btn';
+    addFavBtn.textContent = '➕ 新增最愛';
+    addFavBtn.onclick = () => openSearchTemplate('favorite');
+    favHeader.appendChild(addFavBtn);
+    wrap.appendChild(favHeader);
+
+    if (!state.favorites.length) {
+      const empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = '尚未收藏最愛地點。點右上角「➕ 新增最愛」，或在任一地點的路線預覽卡按「⭐ 收藏」！';
+      wrap.appendChild(empty);
+    } else {
+      const favList = document.createElement('div');
+      favList.className = 'cp-list';
+      state.favorites.forEach((poi) => {
+        const dist = formatDistance(haversineMeters(state.vehicle.lat, state.vehicle.lon, poi.lat, poi.lon));
+        const row = document.createElement('div');
+        row.className = 'cp-list-row';
+        row.innerHTML = `
+          <div class="cp-list-left">
+            <span class="cp-list-emoji">⭐</span>
+            <div>
+              <div class="cp-list-title">${poi.name}</div>
+              <div class="cp-list-sub">${dist} · ${poi.subtitle || formatDetail(poi)}</div>
+            </div>
+          </div>
+          <div class="fav-row-actions">
+            <button class="fav-mini-btn danger" data-act="del">移除</button>
+          </div>
+        `;
+        row.onclick = (e) => {
+          if (e.target.dataset.act === 'del') {
+            e.stopPropagation();
+            toggleFavoritePlace(poi);
+            renderTemplateStack();
+            return;
+          }
+          handleSelectPOI(poi);
+        };
+        favList.appendChild(row);
+      });
+      wrap.appendChild(favList);
+    }
+    body.appendChild(wrap);
+  } else if (top.type === 'caricon') {
+    titleEl.textContent = '選擇導航車標圖示';
+    const grid = document.createElement('div');
+    grid.className = 'cp-grid';
+    const options = [
+      { key: 'xc60', emoji: '🚙', label: 'Volvo XC60 休旅車' },
+      { key: 'bluebird', emoji: '🐦', label: '飛翔青鳥車標' },
+      { key: 'waterdrop', emoji: '💧', label: '晶瑩水滴車標' },
+      { key: 'sport', emoji: '🏎️', label: '性能超跑' },
+      { key: 'arrow', emoji: '🧭', label: '經典 3D 箭頭' },
+      { key: 'cyber', emoji: '🛸', label: '科技光環' }
+    ];
+    options.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.className = 'cp-grid-btn';
+      if (state.carIcon === opt.key) btn.style.borderColor = '#32d2ff';
+      btn.innerHTML = `<span class="cp-grid-icon">${opt.emoji}</span><span class="cp-grid-label">${opt.label}</span>`;
+      btn.onclick = () => {
+        setCarIconStyle(opt.key);
+        closeTemplates();
       };
       grid.appendChild(btn);
     });
@@ -390,41 +889,123 @@ function renderTemplateStack() {
       .slice(0, 30);
     body.appendChild(buildPOIListElement(filtered));
   } else if (top.type === 'search') {
-    titleEl.textContent = '搜尋全台測速點與目的地';
+    titleEl.textContent =
+      state.searchPickMode === 'home'
+        ? '🏠 搜尋並設定「家」的地址'
+        : state.searchPickMode === 'work'
+          ? '🏢 搜尋並設定「公司」的地址'
+          : state.searchPickMode === 'favorite'
+            ? '⭐ 搜尋並加入「最愛地點」'
+            : '搜尋全台地址、地標與測速點';
+    const form = document.createElement('form');
+    form.className = 'search-form';
+
     const input = document.createElement('input');
     input.className = 'search-box';
-    input.placeholder = '輸入關鍵字（例如：自強隧道、國道、台中、101、充電、區間測速）...';
+    input.placeholder = '輸入全台地址或地標（如：台北市忠孝東路四段553巷、台中高鐵、高雄巨蛋）按 Enter 搜尋';
     input.value = top.query || '';
+
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    submitBtn.className = 'search-submit-btn';
+    submitBtn.textContent = '🔍 搜尋';
+
+    const statusLine = document.createElement('div');
+    statusLine.className = 'search-status';
     const listWrap = document.createElement('div');
 
-    const updateResults = (q) => {
-      const kw = q.trim().toLowerCase();
-      const matches = POIS.filter(
+    let debounceTimer = null;
+    let searchSeq = 0;
+
+    const getLocalMatches = (kw) =>
+      POIS.filter(
         (p) =>
           !kw ||
           p.name.toLowerCase().includes(kw) ||
           (p.subtitle || '').toLowerCase().includes(kw) ||
           (p.badge || '').toLowerCase().includes(kw) ||
-          CATEGORY_META[p.category].label.includes(kw)
+          (CATEGORY_META[p.category]?.label || '').includes(kw)
       )
         .sort(
           (a, b) =>
             haversineMeters(state.vehicle.lat, state.vehicle.lon, a.lat, a.lon) -
             haversineMeters(state.vehicle.lat, state.vehicle.lon, b.lat, b.lon)
         )
-        .slice(0, 30);
+        .slice(0, 15);
+
+    const renderMerged = (items) => {
       listWrap.innerHTML = '';
-      listWrap.appendChild(buildPOIListElement(matches));
+      if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'search-empty';
+        empty.textContent = '查無相符地址或地點，可嘗試輸入縣市＋路名（例如：台北市忠孝東路四段553巷）';
+        listWrap.appendChild(empty);
+        return;
+      }
+      listWrap.appendChild(buildPOIListElement(items));
+    };
+
+    const runSearch = async (rawQuery, triggerGeocode = true) => {
+      const q = rawQuery.trim();
+      const kw = q.toLowerCase();
+      const localMatches = getLocalMatches(kw);
+
+      if (!q) {
+        statusLine.textContent = '輸入全台地址或地標並按 Enter 即可規劃 3D 導航';
+        renderMerged(localMatches);
+        return;
+      }
+
+      renderMerged(localMatches);
+      if (!triggerGeocode || q.length < 2) return;
+
+      const mySeq = ++searchSeq;
+      statusLine.textContent = `🔍 正在搜尋全台地址「${q}」...`;
+      try {
+        const resp = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+        const data = await resp.json();
+        if (mySeq !== searchSeq) return;
+        const geoItems = Array.isArray(data.items) ? data.items : [];
+        const merged = [...geoItems, ...localMatches];
+        statusLine.textContent = geoItems.length
+          ? `✅ 找到 ${geoItems.length} 筆全台地址／地標（點選直接開始 3D 導航）`
+          : localMatches.length
+            ? `顯示 ${localMatches.length} 筆本機地點`
+            : '查無全台門牌結果';
+        renderMerged(merged);
+        logEvent('CPSearchTemplate', `Geocode "${q}" -> ${geoItems.length} Taiwan results`);
+      } catch (err) {
+        if (mySeq !== searchSeq) return;
+        statusLine.textContent = `⚠️ 線上地址搜尋暫時失敗（顯示本機 ${localMatches.length} 筆）`;
+      }
+    };
+
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      clearTimeout(debounceTimer);
+      top.query = input.value;
+      runSearch(top.query, true);
     };
 
     input.oninput = (e) => {
       top.query = e.target.value;
-      updateResults(top.query);
+      clearTimeout(debounceTimer);
+      const q = top.query.trim();
+      renderMerged(getLocalMatches(q.toLowerCase()));
+      if (q.length >= 2) {
+        statusLine.textContent = '按 Enter 立即搜尋，或稍候自動查詢全台地址...';
+        debounceTimer = setTimeout(() => runSearch(top.query, true), 450);
+      } else {
+        statusLine.textContent = '';
+      }
     };
 
-    body.appendChild(input);
+    form.appendChild(input);
+    form.appendChild(submitBtn);
+    body.appendChild(form);
+    body.appendChild(statusLine);
     body.appendChild(listWrap);
-    updateResults(top.query);
+    runSearch(top.query, Boolean(top.query));
     setTimeout(() => input.focus(), 40);
   }
 }
@@ -438,7 +1019,7 @@ function buildPOIListElement(items) {
     row.className = 'cp-list-row';
     row.innerHTML = `
       <div class="cp-list-left">
-        <span class="cp-list-emoji">${CATEGORY_META[poi.category].emoji}</span>
+        <span class="cp-list-emoji">${CATEGORY_META[poi.category]?.emoji || '💧'}</span>
         <div>
           <div class="cp-list-title">${poi.name}</div>
           <div class="cp-list-sub">${dist} · ${formatDetail(poi)}</div>
@@ -452,11 +1033,14 @@ function buildPOIListElement(items) {
   return list;
 }
 
-// MARK: - Amap-Style Road Routing, Trip Preview & 3D Turn-by-Turn Navigation
+// MARK: - True 3D Route Rendering & Turn-by-Turn Navigation
 
 function clearRouteLayers() {
-  routeLayers.forEach((l) => map.removeLayer(l));
-  routeLayers = [];
+  if (!map || !mapReady) return;
+  ['route-seg-3', 'route-seg-2', 'route-seg-1', 'route-seg-0', 'route-casing'].forEach((id) => {
+    if (map.getLayer(id)) map.removeLayer(id);
+    if (map.getSource(id)) map.removeSource(id);
+  });
 }
 
 function bearingDeg(lat1, lon1, lat2, lon2) {
@@ -469,8 +1053,7 @@ function bearingDeg(lat1, lon1, lat2, lon2) {
 
 function updateCarHeadingVisual(deg) {
   state.vehicle.heading = deg;
-  const el = document.getElementById('amapCarArrow');
-  if (el) el.style.transform = `rotate(${Math.round(deg)}deg)`;
+  vehicleMarker.setRotation(deg);
 }
 
 function turnSymbolAndText(step, fallbackName) {
@@ -512,9 +1095,7 @@ async function fetchRoadRouteTo(poi) {
         provider: data.provider
       };
     }
-  } catch (_) {
-    // Fallback below
-  }
+  } catch (_) {}
   const midLat = (state.vehicle.lat + poi.lat) / 2 + 0.0014;
   const midLon = (state.vehicle.lon + poi.lon) / 2;
   const dist = haversineMeters(state.vehicle.lat, state.vehicle.lon, poi.lat, poi.lon);
@@ -535,40 +1116,92 @@ async function fetchRoadRouteTo(poi) {
 }
 
 function drawAmapTrafficRoute(routeObj, fitBounds = true) {
+  if (!mapReady) return;
   clearRouteLayers();
   const coords = routeObj.coords;
   if (!coords || coords.length < 2) return;
 
-  // Dark road casing beneath colored traffic segments (signature Amap crisp look)
-  const casing = L.polyline(coords, { color: '#071b12', weight: 12, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-  routeLayers.push(casing);
+  const lngLats = coords.map(([lat, lon]) => [lon, lat]);
+  const beforeLayer = map.getLayer('waterdrop-3d-buildings')
+    ? 'waterdrop-3d-buildings'
+    : map.getLayer('building-3d')
+      ? 'building-3d'
+      : undefined;
 
-  // Split route into Green (暢通) / Yellow (緩行) / Red (壅塞) / Green segments
-  const n = coords.length;
+  map.addSource('route-casing', {
+    type: 'geojson',
+    data: { type: 'Feature', geometry: { type: 'LineString', coordinates: lngLats } }
+  });
+  map.addLayer(
+    {
+      id: 'route-casing',
+      type: 'line',
+      source: 'route-casing',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#041c13', 'line-width': 13, 'line-opacity': 0.9 }
+    },
+    beforeLayer
+  );
+
+  const n = lngLats.length;
   const splits = [
     [0, 0.42, '#00d26a'],
     [0.40, 0.65, '#ffb300'],
     [0.63, 0.80, '#ff3b30'],
     [0.78, 1.0, '#00d26a']
   ];
-  splits.forEach(([sR, eR, color]) => {
+  splits.forEach(([sR, eR, color], idx) => {
     const sIdx = Math.max(0, Math.min(n - 2, Math.floor((n - 1) * sR)));
     const eIdx = Math.max(sIdx + 1, Math.min(n - 1, Math.ceil((n - 1) * eR)));
-    const slice = coords.slice(sIdx, eIdx + 1);
+    const slice = lngLats.slice(sIdx, eIdx + 1);
     if (slice.length >= 2) {
-      const seg = L.polyline(slice, { color, weight: 7.5, opacity: 0.96, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-      routeLayers.push(seg);
+      const id = `route-seg-${idx}`;
+      map.addSource(id, {
+        type: 'geojson',
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: slice } }
+      });
+      map.addLayer(
+        {
+          id,
+          type: 'line',
+          source: id,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': color, 'line-width': 8, 'line-opacity': 0.96 }
+        },
+        beforeLayer
+      );
     }
   });
 
   if (fitBounds) {
-    map.fitBounds(casing.getBounds(), { padding: [70, 70] });
+    const bounds = new maplibregl.LngLatBounds();
+    lngLats.forEach((p) => bounds.extend(p));
+    map.fitBounds(bounds, { padding: 70, pitch: 45, duration: 700 });
   }
 }
 
 async function handleSelectPOI(poi) {
+  if (state.searchPickMode === 'home') {
+    saveHomePlace(poi);
+    state.searchPickMode = null;
+    openFavoritesTemplate();
+    return;
+  }
+  if (state.searchPickMode === 'work') {
+    saveWorkPlace(poi);
+    state.searchPickMode = null;
+    openFavoritesTemplate();
+    return;
+  }
+  if (state.searchPickMode === 'favorite') {
+    if (!isFavorited(poi)) toggleFavoritePlace(poi);
+    state.searchPickMode = null;
+    openFavoritesTemplate();
+    return;
+  }
+
   closeTemplates();
-  map.flyTo([poi.lat, poi.lon], 15, { duration: 0.6 });
+  map.flyTo({ center: [poi.lon, poi.lat], zoom: 16, pitch: state.is3DEnabled ? 58 : 0, duration: 650 });
 
   if (poi.category === 'speed_camera' || poi.category === 'traffic_incident') {
     const dist = Math.round(haversineMeters(state.vehicle.lat, state.vehicle.lon, poi.lat, poi.lon));
@@ -583,10 +1216,10 @@ async function handleSelectPOI(poi) {
   drawAmapTrafficRoute(routeObj, true);
 
   const mins = Math.max(2, Math.round(routeObj.totalDuration / 60));
-
-  document.getElementById('tripBadge').textContent = `${CATEGORY_META[poi.category].label} · 高德風格路況路線`;
+  document.getElementById('tripBadge').textContent = `青鳥 3D 路線 · ${CATEGORY_META[poi.category]?.label || '目的地'}`;
   document.getElementById('tripTitle').textContent = poi.name;
   document.getElementById('tripMeta').textContent = `${formatDetail(poi)} · 約 ${mins} 分鐘 (${formatDistance(routeObj.totalDistance)})`;
+  updatePreviewSaveButtons();
   document.getElementById('tripPreviewCard').classList.remove('hidden');
 
   logEvent('CPMapTemplate', `showTripPreviews([CPTrip -> ${poi.name} via ${routeObj.provider}])`);
@@ -615,11 +1248,17 @@ function startNavigation(poi) {
       updateCarHeadingVisual(bearingDeg(p0[0], p0[1], p1[0], p1[1]));
     }
   }
-  map.flyTo([state.vehicle.lat, state.vehicle.lon], 16, { duration: 0.5 });
+  map.flyTo({
+    center: [state.vehicle.lon, state.vehicle.lat],
+    zoom: 16.8,
+    pitch: 64,
+    bearing: state.vehicle.heading,
+    duration: 700
+  });
   updateNavigationHUD();
-  logEvent('CPNavigationSession', `Amap 3D Navigation started -> ${poi.name}`);
+  logEvent('CPNavigationSession', `Waterdrop 3D Navigation started -> ${poi.name}`);
   const mins = Math.max(1, Math.round((state.activeRoute?.totalDuration || 240) / 60));
-  speakZH(`高德模式開始導航，前往${poi.name}，全程約 ${mins} 分鐘，請依車道導引行駛。`);
+  speakZH(`青鳥地圖開始 3D 導航，前往${poi.name}，全程約 ${mins} 分鐘，請依車道導引行駛。`);
 }
 
 function stopNavigation() {
@@ -632,6 +1271,7 @@ function stopNavigation() {
   document.getElementById('amapBottomBar').classList.add('hidden');
   const stage = document.getElementById('mapStage');
   stage.classList.remove('nav-active', 'amap-3d');
+  map.easeTo({ pitch: state.is3DEnabled ? 55 : 0, zoom: 15.4, duration: 500 });
   updateNavigationHUD();
   logEvent('CPNavigationSession', 'cancelTrip()');
 }
@@ -645,12 +1285,20 @@ function toggleOverviewMode() {
   btn.classList.toggle('active', state.overviewMode);
   btn.textContent = state.overviewMode ? '🧭 3D跟車' : '🗺️ 全覽';
 
-  if (state.overviewMode && routeLayers[0]) {
-    map.fitBounds(routeLayers[0].getBounds(), { padding: [70, 70] });
-    logEvent('CarPlayMapViewController', 'Switched to 2D Route Overview (全覽)');
+  if (state.overviewMode) {
+    const bounds = new maplibregl.LngLatBounds();
+    state.activeRoute.coords.forEach(([lat, lon]) => bounds.extend([lon, lat]));
+    map.fitBounds(bounds, { padding: 75, pitch: 0, bearing: 0, duration: 600 });
+    logEvent('Waterdrop 3D Map', 'Switched to 2D Route Overview (全覽)');
   } else {
-    map.flyTo([state.vehicle.lat, state.vehicle.lon], 16, { duration: 0.45 });
-    logEvent('CarPlayMapViewController', 'Switched to Amap 3D Heading-Up View');
+    map.flyTo({
+      center: [state.vehicle.lon, state.vehicle.lat],
+      zoom: 16.8,
+      pitch: 64,
+      bearing: state.vehicle.heading,
+      duration: 550
+    });
+    logEvent('Waterdrop 3D Map', 'Switched to 3D Heading-Up View');
   }
 }
 
@@ -661,22 +1309,22 @@ function updateNavigationHUD() {
 
   if (!state.navDestination) {
     dashRouteName.textContent = '尚未設定導航目的地';
-    dashRouteSub.textContent = '點選地圖圖釘或「附近 POI」規劃路線';
-    dashState.textContent = state.simRunning ? '模擬行駛中' : '待機中';
+    dashRouteSub.textContent = '點選地圖圖釘或「搜尋」規劃全台 3D 路線';
+    dashState.textContent = state.simRunning ? '3D 模擬中' : '待機中';
     return;
   }
 
   const directDist = haversineMeters(state.vehicle.lat, state.vehicle.lon, state.navDestination.lat, state.navDestination.lon);
   const totalDist = Math.max(directDist, state.activeRoute?.totalDistance || directDist);
-  const ratio = state.activeRoute && state.simRunning
-    ? Math.max(0.02, 1 - state.simProgress / Math.max(1, state.activeRoute.coords.length - 1))
-    : Math.min(1, directDist / Math.max(1, totalDist));
+  const ratio =
+    state.activeRoute && state.simRunning
+      ? Math.max(0.02, 1 - state.simProgress / Math.max(1, state.activeRoute.coords.length - 1))
+      : Math.min(1, directDist / Math.max(1, totalDist));
   const remDist = Math.round(totalDist * ratio);
   const mins = Math.max(1, Math.round(remDist / Math.max(320, (Math.max(state.speedKmh, 28) * 1000) / 60)));
   const etaDate = new Date(Date.now() + mins * 60000);
   const etaStr = etaDate.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-  // Choose active primary & secondary steps from real OSRM steps
   const steps = state.activeRoute?.steps || [];
   const progressFrac = 1 - ratio;
   const stepIdx = steps.length > 0 ? Math.min(steps.length - 1, Math.floor(progressFrac * steps.length)) : 0;
@@ -699,7 +1347,6 @@ function updateNavigationHUD() {
   document.getElementById('amapRemDist').textContent = formatDistance(remDist);
   document.getElementById('amapEtaClock').textContent = `預計 ${etaStr} 抵達`;
 
-  // Move car dot upward along Amap Traffic Lightbar
   const dot = document.getElementById('lightbarCarDot');
   if (dot) {
     const px = 4 + Math.min(1, Math.max(0, progressFrac)) * 136;
@@ -708,7 +1355,7 @@ function updateNavigationHUD() {
 
   dashRouteName.textContent = state.navDestination.name;
   dashRouteSub.textContent = `剩餘 ${formatDistance(remDist)} · ${mins} 分鐘 (${etaStr} 抵達)`;
-  dashState.textContent = '高德導航中';
+  dashState.textContent = '3D 導航中';
 }
 
 // MARK: - Speed Camera & Traffic Alert Engine
@@ -790,7 +1437,7 @@ function showNavigationAlert(poi, distanceMeters, isOverspeeding, forceSpeak = f
   const last = state.lastSpokenAt[poi.id] || 0;
   if (forceSpeak || now - last > 18000) {
     state.lastSpokenAt[poi.id] = now;
-    logEvent('CPMapTemplate', `present(AmapAlert: ${titleEl.textContent} / ${distanceMeters}m)`);
+    logEvent('CPMapTemplate', `present(WaterdropAlert: ${titleEl.textContent} / ${distanceMeters}m)`);
     if (poi.category === 'speed_camera') {
       const isSection = (poi.badge || '').includes('區間');
       const msg = isOverspeeding
@@ -805,7 +1452,7 @@ function showNavigationAlert(poi, distanceMeters, isOverspeeding, forceSpeak = f
   }
 }
 
-// MARK: - Simulated Drive Loop
+// MARK: - 3D Simulated Drive Loop (Heading-Up Smooth Camera)
 
 function toggleSimDrive() {
   state.simRunning = !state.simRunning;
@@ -813,10 +1460,10 @@ function toggleSimDrive() {
   const scBtn = document.getElementById('scSimDrive');
   btn.textContent = state.simRunning ? '停止模擬' : '模擬行駛';
   btn.classList.toggle('running', state.simRunning);
-  scBtn.textContent = state.simRunning ? '⏹ 停止台北市民大道模擬行駛' : '▶ 啟動台北市民大道模擬行駛';
+  scBtn.textContent = state.simRunning ? '⏹ 停止 3D 模擬行駛' : '▶ 啟動 3D 模擬行駛';
 
   if (state.simRunning) {
-    logEvent('LocationManager', 'startSimulatedDrive() along Taipei Civic Blvd -> Xinyi');
+    logEvent('LocationManager', 'Started 3D heading-up simulated drive');
     state.simTimer = setInterval(stepSimulation, 600);
   } else {
     clearInterval(state.simTimer);
@@ -826,10 +1473,10 @@ function toggleSimDrive() {
 }
 
 function stepSimulation() {
-  // If actively navigating along a real OSRM road route, drive along those street waypoints!
-  const activePts = state.navDestination && state.activeRoute?.coords?.length >= 2
-    ? state.activeRoute.coords
-    : DEMO_WAYPOINTS;
+  const activePts =
+    state.navDestination && state.activeRoute?.coords?.length >= 2
+      ? state.activeRoute.coords
+      : DEMO_WAYPOINTS;
   const segs = activePts.length - 1;
   const stepSize = activePts === DEMO_WAYPOINTS ? 0.055 : Math.max(0.18, segs / 45);
   state.simProgress += stepSize;
@@ -842,11 +1489,18 @@ function stepSimulation() {
 
   state.vehicle.lat = lat1 + (lat2 - lat1) * t;
   state.vehicle.lon = lon1 + (lon2 - lon1) * t;
+  const deg = bearingDeg(lat1, lon1, lat2, lon2);
 
-  vehicleMarker.setLatLng([state.vehicle.lat, state.vehicle.lon]);
-  updateCarHeadingVisual(bearingDeg(lat1, lon1, lat2, lon2));
+  vehicleMarker.setLngLat([state.vehicle.lon, state.vehicle.lat]);
+  updateCarHeadingVisual(deg);
+
   if (!state.overviewMode) {
-    map.panTo([state.vehicle.lat, state.vehicle.lon], { animate: true, duration: 0.4 });
+    map.easeTo({
+      center: [state.vehicle.lon, state.vehicle.lat],
+      bearing: deg,
+      pitch: state.is3DEnabled ? 64 : 0,
+      duration: 550
+    });
   }
   refreshTelemetry();
 }
@@ -895,7 +1549,7 @@ function toggleDashboardMode() {
   document.getElementById('dashboardPane').classList.toggle('hidden', !state.dashboardMode);
   document.getElementById('dockDashBtn').classList.toggle('active', state.dashboardMode);
   document.getElementById('dockMapBtn').classList.toggle('active', !state.dashboardMode);
-  setTimeout(() => map.invalidateSize(), 120);
+  setTimeout(() => map.resize(), 120);
   logEvent('CarPlay Dashboard', state.dashboardMode ? 'Switched to Split Dashboard + Widget Stack' : 'Switched to Full-Screen CPMapTemplate');
 }
 
@@ -910,9 +1564,9 @@ function setFullWindowMode(enabled) {
     }
   }
   setTimeout(() => {
-    map.invalidateSize();
+    map.resize();
     renderPOIMarkers();
-  }, 140);
+  }, 150);
   logEvent('CarPlay Display', enabled ? 'Entered Full-Window CarPlay Mode (100vw x 100vh)' : 'Returned to Studio Mode');
 }
 
@@ -926,9 +1580,9 @@ function setVolvoSensusMode(enabled, silent = false) {
   document.getElementById('btnVolvoSensus')?.classList.toggle('active', enabled);
   if (!silent) {
     setTimeout(() => {
-      map.invalidateSize();
+      map.resize();
       renderPOIMarkers();
-    }, 150);
+    }, 160);
     logEvent(
       'CarPlay Display',
       enabled
@@ -954,15 +1608,13 @@ function openStandaloneFullWindow() {
   const url = `${window.location.origin}${window.location.pathname}?fullscreen=1`;
   const popup = window.open(
     url,
-    'DriveGuardCarPlayFullscreen',
+    'WaterdropCarPlayFullscreen',
     `popup=yes,width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,location=no,status=no,resizable=yes`
   );
   if (popup) {
     popup.focus();
-    logEvent('CarPlay Display', 'Opened standalone full-window CarPlay instance (?fullscreen=1)');
   } else {
     setFullWindowMode(true);
-    logEvent('CarPlay Display', 'Popup blocked -> switched current window to Full-Window Mode');
   }
 }
 
@@ -978,7 +1630,19 @@ function toggleControlDrawer() {
 function bindEvents() {
   document.getElementById('btnOpenPOI').onclick = openGridTemplate;
   document.getElementById('dockPoiBtn').onclick = openGridTemplate;
-  document.getElementById('btnOpenSearch').onclick = openSearchTemplate;
+  document.getElementById('btnOpenSearch').onclick = () => openSearchTemplate(null);
+  document.getElementById('btnQuickHome').onclick = () => triggerQuickHomeOrWork('home');
+  document.getElementById('btnQuickWork').onclick = () => triggerQuickHomeOrWork('work');
+  document.getElementById('btnOpenFavorites').onclick = openFavoritesTemplate;
+  document.getElementById('btnSaveAsHome').onclick = () => {
+    if (state.previewPOI) saveHomePlace(state.previewPOI);
+  };
+  document.getElementById('btnSaveAsWork').onclick = () => {
+    if (state.previewPOI) saveWorkPlace(state.previewPOI);
+  };
+  document.getElementById('btnToggleFavorite').onclick = () => {
+    if (state.previewPOI) toggleFavoritePlace(state.previewPOI);
+  };
   document.getElementById('btnToggleSim').onclick = toggleSimDrive;
   document.getElementById('scSimDrive').onclick = toggleSimDrive;
   document.getElementById('dockDashBtn').onclick = toggleDashboardMode;
@@ -1022,7 +1686,22 @@ function bindEvents() {
   document.getElementById('btnAlertMute').onclick = toggleVoice;
   document.getElementById('btnVoiceToggle').onclick = toggleVoice;
 
-  document.getElementById('btnRecenter').onclick = () => map.flyTo([state.vehicle.lat, state.vehicle.lon], 15);
+  document.getElementById('btnRecenter').onclick = () => {
+    locateUserCurrentPosition(false);
+    map.flyTo({
+      center: [state.vehicle.lon, state.vehicle.lat],
+      zoom: 16.2,
+      pitch: state.is3DEnabled ? 60 : 0,
+      bearing: state.vehicle.heading,
+      duration: 500
+    });
+  };
+  document.getElementById('btnToggle3DPitch').onclick = () => {
+    state.is3DEnabled = !state.is3DEnabled;
+    document.getElementById('btnToggle3DPitch').textContent = state.is3DEnabled ? '3D' : '2D';
+    map.easeTo({ pitch: state.is3DEnabled ? 60 : 0, duration: 500 });
+    logEvent('Waterdrop 3D Map', state.is3DEnabled ? '3D Buildings Pitch ON (60°)' : '2D Top-Down View (0°)');
+  };
   document.getElementById('btnZoomIn').onclick = () => map.zoomIn();
   document.getElementById('btnZoomOut').onclick = () => map.zoomOut();
   document.getElementById('btnToggleLayers').onclick = () => {
@@ -1036,19 +1715,23 @@ function bindEvents() {
     refreshTelemetry();
   };
 
+  document.getElementById('carIconSelect').onchange = (e) => setCarIconStyle(e.target.value);
+  document.getElementById('btnMapTheme').onclick = toggleMapTheme;
+
   document.getElementById('citySelect').onchange = (e) => {
     const code = e.target.value;
     state.selectedCity = code;
     const city = TAIWAN_CITIES.find((c) => c.code === code);
     if (city) {
-      state.vehicle = { lat: city.lat, lon: city.lon };
-      vehicleMarker.setLatLng([city.lat, city.lon]);
-      map.flyTo([city.lat, city.lon], 13, { duration: 0.7 });
+      state.vehicle.lat = city.lat;
+      state.vehicle.lon = city.lon;
+      vehicleMarker.setLngLat([city.lon, city.lat]);
+      map.flyTo({ center: [city.lon, city.lat], zoom: 15.2, pitch: state.is3DEnabled ? 58 : 0, duration: 750 });
       logEvent('TaiwanCity', `Switched region -> ${city.name} (${city.code})`);
       setTimeout(() => {
         renderPOIMarkers();
         refreshTelemetry();
-      }, 300);
+      }, 350);
     }
   };
 
@@ -1058,12 +1741,12 @@ function bindEvents() {
   document.getElementById('scTriggerOverspeed').onclick = () => {
     const nearest = findNearestCamera();
     if (!nearest) return;
-    // Place vehicle ~180m from the nearest real NPA speed camera and exceed its speed limit by 20 km/h
     const cam = nearest.poi;
-    state.vehicle = { lat: cam.lat - 0.0014, lon: cam.lon - 0.0008 };
+    state.vehicle.lat = cam.lat - 0.0014;
+    state.vehicle.lon = cam.lon - 0.0008;
     state.speedKmh = Math.min(120, (cam.speedLimit || 50) + 22);
-    vehicleMarker.setLatLng([state.vehicle.lat, state.vehicle.lon]);
-    map.flyTo([state.vehicle.lat, state.vehicle.lon], 16, { duration: 0.5 });
+    vehicleMarker.setLngLat([state.vehicle.lon, state.vehicle.lat]);
+    map.flyTo({ center: [state.vehicle.lon, state.vehicle.lat], zoom: 16.5, pitch: state.is3DEnabled ? 62 : 0, duration: 500 });
     state.lastSpokenAt[cam.id] = 0;
     refreshTelemetry();
   };
@@ -1089,7 +1772,7 @@ function bindEvents() {
   document.getElementById('dockDrawerBtn').onclick = toggleControlDrawer;
 
   window.addEventListener('resize', () => {
-    setTimeout(() => map.invalidateSize(), 80);
+    setTimeout(() => map.resize(), 80);
   });
 
   window.addEventListener('keydown', (e) => {

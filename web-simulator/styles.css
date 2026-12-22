@@ -59,6 +59,25 @@ body {
   padding: 4px 10px;
   border-radius: 999px;
   letter-spacing: 0.4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-bird-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+  vertical-align: middle;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.nav-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .studio-header h1 {
@@ -630,15 +649,15 @@ body.full-window.drawer-open .dev-console {
   width: 100%;
   height: 100%;
   z-index: 1;
-  background: #141923;
+  background: #0c1420;
 }
 
-.leaflet-container {
-  background: #141923 !important;
+.maplibregl-canvas {
+  outline: none;
 }
 
-.leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(80%);
+.maplibregl-ctrl-attrib {
+  display: none !important;
 }
 
 /* CPMapTemplate Navbar */
@@ -693,20 +712,9 @@ body.full-window.drawer-open .dev-console {
   background: var(--red);
 }
 
-/* Amap (高德地圖) 3D Perspective Navigation & Emerald Guidance HUD */
+/* Waterdrop 3D Map Horizon Glow (Real WebGL 3D Pitch handled natively by MapLibre GL JS) */
 .map-stage {
   overflow: hidden;
-  perspective: 950px;
-}
-
-.map-stage.amap-3d #map {
-  transform: rotateX(27deg) scale(1.22);
-  transform-origin: center 62%;
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.map-stage #map {
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .map-stage.amap-3d::before {
@@ -715,10 +723,10 @@ body.full-window.drawer-open .dev-console {
   top: 0;
   left: 0;
   right: 0;
-  height: 78px;
+  height: 76px;
   z-index: 250;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(11, 16, 28, 0.88) 0%, rgba(11, 16, 28, 0) 100%);
+  background: linear-gradient(180deg, rgba(8, 15, 28, 0.85) 0%, rgba(8, 15, 28, 0) 100%);
 }
 
 /* Amap Emerald Main Turn Card + Next Turn + Lane Guidance */
@@ -1146,6 +1154,72 @@ body.volvo-sensus .amap-speed-sign {
   gap: 10px;
 }
 
+.trip-save-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.save-pill {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #dce9ff;
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.save-pill:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.save-pill.saved {
+  background: rgba(255, 193, 7, 0.24);
+  border-color: #ffd60a;
+  color: #ffe875;
+}
+
+.fav-section-title {
+  max-width: 780px;
+  margin: 12px auto 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cyan);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.fav-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fav-mini-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fav-mini-btn.danger {
+  background: rgba(255, 69, 58, 0.28);
+  color: #ff9c96;
+}
+
+body.volvo-sensus #btnQuickWork,
+body.volvo-sensus #btnOpenFavorites {
+  display: none;
+}
+
 .cp-primary-btn {
   flex: 1;
   background: var(--green);
@@ -1551,48 +1625,101 @@ body.volvo-sensus .amap-speed-sign {
   color: var(--muted);
 }
 
-.search-box {
-  width: 100%;
+.search-form {
+  display: flex;
+  gap: 8px;
   max-width: 780px;
-  margin: 0 auto 14px;
-  display: block;
-  padding: 12px 16px;
+  margin: 0 auto 10px;
+}
+
+.search-box {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
   border-radius: 12px;
   border: 1px solid var(--cp-border);
   background: #1d2230;
   color: #fff;
-  font-size: 15px;
+  font-size: 14px;
 }
 
-/* Custom Map Markers */
+.search-submit-btn {
+  background: linear-gradient(135deg, #009c51, #00c864);
+  color: #032111;
+  border: none;
+  border-radius: 12px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.search-status {
+  max-width: 780px;
+  margin: 0 auto 10px;
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+.search-empty {
+  max-width: 780px;
+  margin: 16px auto;
+  padding: 16px;
+  text-align: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Waterdrop Teardrop POI Markers */
 .poi-pin {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 7px;
-  border-radius: 999px;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 16px 16px 16px 4px;
   color: #fff;
   font-weight: 800;
-  font-size: 12px;
-  border: 2px solid #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.38);
+  cursor: pointer;
+  white-space: nowrap;
+  transform: translateY(-6px);
+  transition: transform 0.15s ease;
 }
 
-.poi-pin.parking { background: var(--blue); }
-.poi-pin.ev_charging { background: var(--green); color: #041d0c; }
-.poi-pin.gas_station { background: var(--orange); color: #191002; }
-.poi-pin.speed_camera { background: var(--red); }
-.poi-pin.traffic_incident { background: #ffd60a; color: #181400; }
+.poi-pin:hover {
+  transform: translateY(-9px) scale(1.08);
+  z-index: 100;
+}
 
-.vehicle-pin {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--cyan);
-  border: 3px solid #fff;
-  box-shadow: 0 0 0 8px rgba(50, 210, 255, 0.25);
+.poi-pin.parking { background: linear-gradient(145deg, #29a3ff, #0066e6); }
+.poi-pin.ev_charging { background: linear-gradient(145deg, #38ef7d, #00b058); color: #041d0c; }
+.poi-pin.gas_station { background: linear-gradient(145deg, #ffb84d, #e67300); color: #191002; }
+.poi-pin.speed_camera { background: linear-gradient(145deg, #ff5e57, #d91e18); }
+.poi-pin.traffic_incident { background: linear-gradient(145deg, #ffe047, #f59e0b); color: #181400; }
+.poi-pin.destination { background: linear-gradient(145deg, #32d2ff, #0a84ff); }
+
+/* Selectable 3D Navigation Vehicle Markers */
+.vehicle-avatar {
+  width: 56px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.65));
+}
+
+.vehicle-avatar svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 /* Developer Console */

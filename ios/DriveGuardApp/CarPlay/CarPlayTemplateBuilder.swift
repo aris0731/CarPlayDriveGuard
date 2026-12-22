@@ -8,8 +8,26 @@ enum CarPlayTemplateBuilder {
 
     static func makeCategoryGridTemplate(
         onSelectCategory: @escaping (POICategory) -> Void,
+        onSelectHome: @escaping () -> Void,
+        onSelectWork: @escaping () -> Void,
+        onSelectFavorites: @escaping () -> Void,
         onToggleSimDrive: @escaping () -> Void
     ) -> CPGridTemplate {
+        let homeBtn = CPGridButton(
+            titleVariants: [AppState.shared.homePlace != nil ? "回家" : "未設家"],
+            image: symbolImage("house.fill", tint: .systemCyan)
+        ) { _ in onSelectHome() }
+
+        let workBtn = CPGridButton(
+            titleVariants: [AppState.shared.workPlace != nil ? "去公司" : "未設公司"],
+            image: symbolImage("building.2.fill", tint: .systemIndigo)
+        ) { _ in onSelectWork() }
+
+        let favBtn = CPGridButton(
+            titleVariants: ["最愛地點"],
+            image: symbolImage("star.fill", tint: .systemYellow)
+        ) { _ in onSelectFavorites() }
+
         let parkingBtn = CPGridButton(
             titleVariants: ["停車場"],
             image: symbolImage("parkingsign.circle.fill", tint: .systemBlue)
@@ -30,16 +48,64 @@ enum CarPlayTemplateBuilder {
             image: symbolImage("camera.metering.spot", tint: .systemRed)
         ) { _ in onSelectCategory(.speedCamera) }
 
-        let simTitle = AppState.shared.isSimulatingDrive ? "停止模擬行駛" : "模擬行駛測試"
+        let simTitle = AppState.shared.isSimulatingDrive ? "停止模擬" : "模擬行駛"
         let simBtn = CPGridButton(
             titleVariants: [simTitle],
             image: symbolImage("car.fill", tint: .systemTeal)
         ) { _ in onToggleSimDrive() }
 
         return CPGridTemplate(
-            title: "DriveGuard 快捷選單",
-            gridButtons: [parkingBtn, evBtn, gasBtn, camBtn, simBtn]
+            title: "青鳥地圖 快捷選單",
+            gridButtons: [homeBtn, workBtn, favBtn, parkingBtn, evBtn, gasBtn, camBtn, simBtn]
         )
+    }
+
+    static func makeFavoritesListTemplate(
+        onSelectPOI: @escaping (POIItem) -> Void
+    ) -> CPListTemplate {
+        let origin = AppState.shared.currentLocation
+        var sections: [CPListSection] = []
+
+        var quickItems: [CPListItem] = []
+        if let home = AppState.shared.homePlace {
+            let item = CPListItem(
+                text: "🏠 家 · \(home.name)",
+                detailText: "\(home.formattedDistance(from: origin)) · \(home.subtitle)",
+                image: symbolImage("house.fill", tint: .systemCyan)
+            )
+            item.handler = { _, done in onSelectPOI(home); done() }
+            quickItems.append(item)
+        }
+        if let work = AppState.shared.workPlace {
+            let item = CPListItem(
+                text: "🏢 公司 · \(work.name)",
+                detailText: "\(work.formattedDistance(from: origin)) · \(work.subtitle)",
+                image: symbolImage("building.2.fill", tint: .systemIndigo)
+            )
+            item.handler = { _, done in onSelectPOI(work); done() }
+            quickItems.append(item)
+        }
+        if !quickItems.isEmpty {
+            sections.append(CPListSection(items: quickItems, header: "家與公司", sectionIndexTitle: nil))
+        }
+
+        let favItems: [CPListItem] = AppState.shared.favoritePlaces.map { poi in
+            let item = CPListItem(
+                text: poi.name,
+                detailText: "\(poi.formattedDistance(from: origin)) · \(poi.subtitle)",
+                image: symbolImage("star.fill", tint: .systemYellow)
+            )
+            item.handler = { _, done in onSelectPOI(poi); done() }
+            return item
+        }
+        if !favItems.isEmpty {
+            sections.append(CPListSection(items: favItems, header: "我的最愛地點", sectionIndexTitle: nil))
+        }
+
+        let template = CPListTemplate(title: "最愛地點", sections: sections)
+        template.emptyViewTitleVariants = ["尚未設定家、公司或最愛地點"]
+        template.emptyViewSubtitleVariants = ["請先在 iPhone 青鳥地圖中搜尋並收藏常用地點"]
+        return template
     }
 
     static func makePOIListTemplate(

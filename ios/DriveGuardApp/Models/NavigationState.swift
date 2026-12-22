@@ -2,15 +2,54 @@ import CoreLocation
 import Foundation
 import MapKit
 
+enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
+    case xc60 = "xc60"
+    case bluebird = "bluebird"
+    case waterdrop = "waterdrop"
+    case sport = "sport"
+    case arrow = "arrow"
+    case cyber = "cyber"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .xc60: return "🚙 Volvo XC60 休旅車"
+        case .bluebird: return "🐦 飛翔青鳥車標"
+        case .waterdrop: return "💧 晶瑩水滴車標"
+        case .sport: return "🏎️ 性能超跑"
+        case .arrow: return "🧭 經典 3D 箭頭"
+        case .cyber: return "🛸 科技光環"
+        }
+    }
+
+    var systemSymbolName: String {
+        switch self {
+        case .xc60: return "suv.side.fill"
+        case .bluebird: return "bird.fill"
+        case .waterdrop: return "drop.fill"
+        case .sport: return "car.fill"
+        case .arrow: return "location.north.fill"
+        case .cyber: return "sparkles"
+        }
+    }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     static let shared = AppState()
 
     // MARK: - Location & Driving Telemetry
-    @Published var currentLocation: CLLocation = CLLocation(latitude: 25.0445, longitude: 121.5335)
+    @Published var currentLocation: CLLocation = CLLocation(latitude: 25.0365, longitude: 121.5645)
+    @Published var hasRealGPSFix: Bool = false
     @Published var currentSpeedKmh: Int = 0
-    @Published var currentHeading: CLLocationDirection = 90
+    @Published var currentHeading: CLLocationDirection = 0
     @Published var isSimulatingDrive: Bool = false
+    @Published var vehicleIconStyle: VehicleIconStyle = VehicleIconStyle(
+        rawValue: UserDefaults.standard.string(forKey: "waterdrop.vehicleIcon") ?? "xc60"
+    ) ?? .xc60 {
+        didSet { UserDefaults.standard.set(vehicleIconStyle.rawValue, forKey: "waterdrop.vehicleIcon") }
+    }
 
     // MARK: - POI & Layers
     @Published var allPOIs: [POIItem] = []
@@ -37,6 +76,17 @@ final class AppState: ObservableObject {
     @Published var remainingTimeSeconds: TimeInterval = 0
     @Published var routeProgressFraction: Double = 0
     @Published var lastRouteError: String?
+
+    // MARK: - Saved Places (Home, Work, Favorites)
+    @Published var homePlace: POIItem? = AppState.loadSavedPOI(forKey: "bluebird.saved.home") {
+        didSet { AppState.savePOI(homePlace, forKey: "bluebird.saved.home") }
+    }
+    @Published var workPlace: POIItem? = AppState.loadSavedPOI(forKey: "bluebird.saved.work") {
+        didSet { AppState.savePOI(workPlace, forKey: "bluebird.saved.work") }
+    }
+    @Published var favoritePlaces: [POIItem] = AppState.loadSavedPOIs(forKey: "bluebird.saved.favorites") {
+        didSet { AppState.savePOIs(favoritePlaces, forKey: "bluebird.saved.favorites") }
+    }
 
     // MARK: - TDX API Settings (Optional Live Taiwan Open Data)
     @Published var tdxClientId: String = UserDefaults.standard.string(forKey: "tdx.clientId") ?? "" {
@@ -77,6 +127,42 @@ final class AppState: ObservableObject {
         allPOIs
             .filter { $0.category == category }
             .sorted { $0.distance(from: currentLocation) < $1.distance(from: currentLocation) }
+    }
+
+    func isFavorite(_ poi: POIItem) -> Bool {
+        favoritePlaces.contains { $0.id == poi.id || ($0.name == poi.name && abs($0.latitude - poi.latitude) < 0.0002) }
+    }
+
+    func toggleFavorite(_ poi: POIItem) {
+        if isFavorite(poi) {
+            favoritePlaces.removeAll { $0.id == poi.id || ($0.name == poi.name && abs($0.latitude - poi.latitude) < 0.0002) }
+        } else {
+            favoritePlaces.insert(poi, at: 0)
+        }
+    }
+
+    private static func savePOI(_ poi: POIItem?, forKey key: String) {
+        if let poi, let data = try? JSONEncoder().encode(poi) {
+            UserDefaults.standard.set(data, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    private static func loadSavedPOI(forKey key: String) -> POIItem? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(POIItem.self, from: data)
+    }
+
+    private static func savePOIs(_ pois: [POIItem], forKey key: String) {
+        if let data = try? JSONEncoder().encode(pois) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    private static func loadSavedPOIs(forKey key: String) -> [POIItem] {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([POIItem].self, from: data)) ?? []
     }
 
     func toggleCategory(_ category: POICategory) {

@@ -452,6 +452,84 @@ async function handleRouteProxy(urlObj, res) {
   }
 }
 
+async function handleGeocodeProxy(urlObj, res) {
+  const rawQuery = (urlObj.searchParams.get('q') || '').trim();
+  if (!rawQuery) return sendJSON(res, 200, { ok: true, items: [] });
+
+  const queryNominatim = async (q) => {
+    const u = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=tw&accept-language=zh-TW&limit=8&addressdetails=1&q=${encodeURIComponent(q)}`;
+    const r = await fetch(u, {
+      headers: { 'User-Agent': 'DriveGuardTW-CarPlaySim/1.0' },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!r.ok) return [];
+    return await r.json();
+  };
+
+  try {
+    let rows = await queryNominatim(rawQuery);
+
+    // Smart Taiwan address expansion: e.g. "台北市忠孝東路559巷" (missing "四段") -> try 一段~六段 in parallel!
+    if (!rows.length) {
+      const norm = rawQuery.replace(/台/g, '臺').replace(/\d+號.*$/, '').replace(/\d+弄.*$/, '').trim();
+      const missingSec = norm.match(/^(.+?[路街大道])(\d+巷.*)$/);
+      if (missingSec && !/[一二三四五六七八九十\d]段/.test(missingSec[1])) {
+        const prefix = missingSec[1];
+        const suffix = missingSec[2];
+        const segs = ['一段', '二段', '三段', '四段', '五段', '六段'];
+        const batches = await Promise.all(segs.map((s) => queryNominatim(`${prefix}${s}${suffix}`).catch(() => [])));
+        rows = batches.flat();
+      }
+      if (!rows.length && norm !== rawQuery) {
+        rows = await queryNominatim(norm);
+      }
+      // Final fallback: strip lane (e.g. "台北市忠孝東路") so user still gets the target street instead of empty screen
+      if (!rows.length) {
+        const streetOnly = norm.replace(/\d+巷.*$/, '').trim();
+        if (streetOnly && streetOnly !== norm) {
+          rows = await queryNominatim(streetOnly);
+        }
+      }
+    }
+
+    const seen = new Set();
+    const items = rows
+      .map((row, idx) => {
+        const lat = Number(row.lat);
+        const lon = Number(row.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        const dedupKey = `${row.place_id || idx}`;
+        if (seen.has(dedupKey)) return null;
+        seen.add(dedupKey);
+        const addr = row.address || {};
+        const primary =
+          row.name ||
+          addr.road ||
+          addr.amenity ||
+          addr.attraction ||
+          (row.display_name || '').split(',')[0] ||
+          rawQuery;
+        const area = [addr.city || addr.county || addr.state, addr.suburb || addr.town || addr.city_district]
+          .filter(Boolean)
+          .join('');
+        return {
+          id: `geo-${row.place_id || idx}`,
+          name: primary,
+          subtitle: area ? `${area} · ${row.display_name}` : row.display_name,
+          category: 'destination',
+          lat,
+          lon,
+          badge: '全台地址'
+        };
+      })
+      .filter(Boolean);
+
+    return sendJSON(res, 200, { ok: true, query: rawQuery, count: items.length, items });
+  } catch (err) {
+    return sendJSON(res, 502, { ok: false, error: err.message, items: [] });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   const reqPath = urlObj.pathname;
@@ -464,6 +542,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (reqPath === '/api/route' && req.method === 'GET') {
     return handleRouteProxy(urlObj, res);
+  }
+  if (reqPath === '/api/geocode' && req.method === 'GET') {
+    return handleGeocodeProxy(urlObj, res);
   }
 
   const safePath = path.normalize(reqPath === '/' ? '/index.html' : reqPath).replace(/^(\.\.[/\\])+/, '');

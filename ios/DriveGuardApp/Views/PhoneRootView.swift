@@ -5,6 +5,7 @@ struct PhoneRootView: View {
     @ObservedObject private var state = AppState.shared
     @State private var selectedTab: POICategory = .parking
     @State private var showSettings = false
+    @State private var showFavorites = false
     @State private var searchText = ""
     @State private var searchResults: [POIItem] = []
     @State private var isSearching = false
@@ -13,11 +14,13 @@ struct PhoneRootView: View {
     @State private var previewRoute: MKRoute?
     @State private var isOverviewMode = false
 
+    @State private var hasCenteredOnRealGPS = false
+    @State private var isLoadingNearbyPOIs = false
+
     @State private var cameraPosition: MapCameraPosition = .region(
         MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 25.0410, longitude: 121.5550),
-            latitudinalMeters: 3500,
-            longitudinalMeters: 3500
+            center: CLLocationCoordinate2D(latitude: 23.85, longitude: 120.95),
+            span: MKCoordinateSpan(latitudeDelta: 3.6, longitudeDelta: 2.6)
         )
     )
 
@@ -32,7 +35,17 @@ struct PhoneRootView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
+        .sheet(isPresented: $showFavorites) {
+            favoritesSheetView
+        }
         .onChange(of: state.currentLocation) { _, newLoc in
+            if !hasCenteredOnRealGPS && !state.isSimulatingDrive {
+                hasCenteredOnRealGPS = true
+                cameraPosition = .region(
+                    MKCoordinateRegion(center: newLoc.coordinate, latitudinalMeters: 3000, longitudinalMeters: 3000)
+                )
+                Task { await refreshNearbyTaiwanPOIs(category: selectedTab) }
+            }
             if state.isNavigating && !isOverviewMode {
                 withAnimation(.easeInOut(duration: 0.45)) {
                     cameraPosition = .camera(
@@ -46,6 +59,11 @@ struct PhoneRootView: View {
                 }
             }
         }
+        .onChange(of: selectedTab) { _, newCat in
+            if newCat != .speedCamera && newCat != .trafficIncident {
+                Task { await refreshNearbyTaiwanPOIs(category: newCat) }
+            }
+        }
     }
 
     // MARK: - Browse & Search Mode
@@ -54,6 +72,7 @@ struct PhoneRootView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 searchBar
+                quickSavedPlacesBar
                 browseMapHeader
                 if let errorMsg = state.lastRouteError {
                     Text(errorMsg)
@@ -75,9 +94,17 @@ struct PhoneRootView: View {
                     poiList
                 }
             }
-            .navigationTitle("DriveGuard TW")
+            .navigationTitle("青鳥地圖")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bird.fill")
+                            .foregroundStyle(.cyan)
+                        Text("青鳥地圖")
+                            .font(.headline.weight(.bold))
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button(state.isSimulatingDrive ? "停止模擬" : "模擬行駛") {
                         LocationManager.shared.toggleSimulatedDrive()
@@ -132,6 +159,117 @@ struct PhoneRootView: View {
         .padding(.vertical, 8)
     }
 
+    private var quickSavedPlacesBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button {
+                    if let home = state.homePlace {
+                        Task { await planAndPreviewRoute(to: home) }
+                    } else {
+                        showFavorites = true
+                    }
+                } label: {
+                    Label(state.homePlace != nil ? "回家" : "設定家", systemImage: "house.fill")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(.cyan)
+                .controlSize(.small)
+
+                Button {
+                    if let work = state.workPlace {
+                        Task { await planAndPreviewRoute(to: work) }
+                    } else {
+                        showFavorites = true
+                    }
+                } label: {
+                    Label(state.workPlace != nil ? "去公司" : "設定公司", systemImage: "building.2.fill")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(.indigo)
+                .controlSize(.small)
+
+                Button {
+                    showFavorites = true
+                } label: {
+                    Label("最愛 (\(state.favoritePlaces.count))", systemImage: "star.fill")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(.orange)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var favoritesSheetView: some View {
+        NavigationStack {
+            List {
+                Section("常用地點（點選直接導航）") {
+                    if let home = state.homePlace {
+                        Button {
+                            showFavorites = false
+                            Task { await planAndPreviewRoute(to: home) }
+                        } label: {
+                            Label("🏠 家：\(home.name)", systemImage: "house.fill")
+                        }
+                    } else {
+                        Text("🏠 尚未設定「家」— 搜尋地址後點「設為家」即可儲存")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let work = state.workPlace {
+                        Button {
+                            showFavorites = false
+                            Task { await planAndPreviewRoute(to: work) }
+                        } label: {
+                            Label("🏢 公司：\(work.name)", systemImage: "building.2.fill")
+                        }
+                    } else {
+                        Text("🏢 尚未設定「公司」— 搜尋地址後點「設為公司」即可儲存")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("我的最愛地點 (\(state.favoritePlaces.count))") {
+                    if state.favoritePlaces.isEmpty {
+                        Text("尚未收藏地點。搜尋任何地點或選擇停車場後點「⭐ 收藏」即可加入。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(state.favoritePlaces) { poi in
+                            Button {
+                                showFavorites = false
+                                Task { await planAndPreviewRoute(to: poi) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(poi.name).font(.headline)
+                                    Text("\(poi.formattedDistance(from: state.currentLocation)) · \(poi.subtitle)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .onDelete { offsets in
+                            state.favoritePlaces.remove(atOffsets: offsets)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("家・公司・最愛地點")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showFavorites = false }
+                }
+            }
+        }
+    }
+
     private var browseMapHeader: some View {
         ZStack(alignment: .topTrailing) {
             Map(position: $cameraPosition) {
@@ -149,6 +287,7 @@ struct PhoneRootView: View {
                         .stroke(Color(red: 0.0, green: 0.80, blue: 0.42), lineWidth: 6)
                 }
             }
+            .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .including([.parking, .evCharger, .gasStation]), showsTraffic: true))
             .frame(height: 255)
 
             VStack(alignment: .trailing, spacing: 6) {
@@ -164,8 +303,14 @@ struct PhoneRootView: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
 
                 Button {
-                    cameraPosition = .region(
-                        MKCoordinateRegion(center: state.currentLocation.coordinate, latitudinalMeters: 1800, longitudinalMeters: 1800)
+                    LocationManager.shared.requestImmediateGPSFix()
+                    cameraPosition = .camera(
+                        MapCamera(
+                            centerCoordinate: state.currentLocation.coordinate,
+                            distance: 1400,
+                            heading: state.currentHeading,
+                            pitch: 52
+                        )
                     )
                 } label: {
                     Image(systemName: "location.fill")
@@ -190,40 +335,76 @@ struct PhoneRootView: View {
             ? String(format: "%.1f 公里", route.distance / 1000)
             : "\(Int(route.distance.rounded())) 公尺"
 
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(poi.name)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text("高德模式推薦路線 · \(mins) 分鐘 · \(kmStr)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button("取消") {
-                previewPOI = nil
-                previewRoute = nil
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+        return VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(poi.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text("青鳥 3D 推薦路線 · \(mins) 分鐘 · \(kmStr)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("取消") {
+                    previewPOI = nil
+                    previewRoute = nil
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
 
-            Button("開始導航") {
-                isOverviewMode = false
-                RouteManager.shared.startNavigation(to: poi, route: route)
-                previewPOI = nil
-                previewRoute = nil
-                cameraPosition = .camera(
-                    MapCamera(
-                        centerCoordinate: state.currentLocation.coordinate,
-                        distance: 420,
-                        heading: state.currentHeading,
-                        pitch: 62
+                Button("開始導航") {
+                    isOverviewMode = false
+                    RouteManager.shared.startNavigation(to: poi, route: route)
+                    previewPOI = nil
+                    previewRoute = nil
+                    cameraPosition = .camera(
+                        MapCamera(
+                            centerCoordinate: state.currentLocation.coordinate,
+                            distance: 420,
+                            heading: state.currentHeading,
+                            pitch: 62
+                        )
                     )
-                )
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(red: 0.0, green: 0.65, blue: 0.35))
+                .controlSize(.small)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color(red: 0.0, green: 0.65, blue: 0.35))
-            .controlSize(.small)
+
+            HStack(spacing: 8) {
+                Button {
+                    state.homePlace = poi
+                } label: {
+                    Label(state.homePlace?.name == poi.name ? "已設為家" : "設為家", systemImage: "house.fill")
+                        .font(.caption2.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(.cyan)
+                .controlSize(.mini)
+
+                Button {
+                    state.workPlace = poi
+                } label: {
+                    Label(state.workPlace?.name == poi.name ? "已設公司" : "設為公司", systemImage: "building.2.fill")
+                        .font(.caption2.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(.indigo)
+                .controlSize(.mini)
+
+                Button {
+                    state.toggleFavorite(poi)
+                } label: {
+                    Label(state.isFavorite(poi) ? "已收藏" : "收藏最愛", systemImage: state.isFavorite(poi) ? "star.fill" : "star")
+                        .font(.caption2.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(.orange)
+                .controlSize(.mini)
+
+                Spacer()
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -256,6 +437,7 @@ struct PhoneRootView: View {
                         .stroke(Color(red: 0.0, green: 0.82, blue: 0.44), lineWidth: 8)
                 }
             }
+            .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll, showsTraffic: true))
             .ignoresSafeArea()
 
             VStack(spacing: 10) {
@@ -497,16 +679,27 @@ struct PhoneRootView: View {
     }
 
     private var amapCarMarker: some View {
-        ZStack {
+        let style = state.vehicleIconStyle
+        let accent: Color = {
+            switch style {
+            case .xc60: return Color(red: 0.16, green: 0.40, blue: 0.72)
+            case .bluebird: return Color(red: 0.05, green: 0.65, blue: 0.91)
+            case .waterdrop: return Color.cyan
+            case .sport: return Color.red
+            case .arrow: return Color.blue
+            case .cyber: return Color.green
+            }
+        }()
+        return ZStack {
             Circle()
-                .fill(Color.blue.opacity(0.25))
-                .frame(width: 34, height: 34)
+                .fill(accent.opacity(0.28))
+                .frame(width: 40, height: 40)
             Circle()
-                .fill(Color.blue)
+                .fill(accent)
                 .overlay(Circle().stroke(.white, lineWidth: 2.5))
-                .frame(width: 24, height: 24)
-            Image(systemName: "location.north.fill")
-                .font(.caption2.weight(.bold))
+                .frame(width: 28, height: 28)
+            Image(systemName: style.systemSymbolName)
+                .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
         }
     }
@@ -603,23 +796,23 @@ struct PhoneRootView: View {
 
         let localMatches = state.allPOIs.filter {
             $0.name.localizedCaseInsensitiveContains(query) || $0.subtitle.localizedCaseInsensitiveContains(query)
-        }.prefix(8)
+        }.prefix(6)
 
+        // Full Taiwan search region (covers all 22 cities/counties + islands)
         let req = MKLocalSearch.Request()
         req.naturalLanguageQuery = query
         req.region = MKCoordinateRegion(
-            center: state.currentLocation.coordinate,
-            latitudinalMeters: 60000,
-            longitudinalMeters: 60000
+            center: CLLocationCoordinate2D(latitude: 23.75, longitude: 120.95),
+            span: MKCoordinateSpan(latitudeDelta: 4.8, longitudeDelta: 3.8)
         )
 
-        var merged = Array(localMatches)
+        var merged: [POIItem] = []
         if let resp = try? await MKLocalSearch(request: req).start() {
             let remote = resp.mapItems.prefix(12).enumerated().map { idx, item in
                 POIItem(
                     id: "phone-search-\(idx)-\(item.name ?? "p")",
                     name: item.name ?? query,
-                    subtitle: item.placemark.title ?? "Apple 地圖搜尋結果",
+                    subtitle: item.placemark.title ?? "全台灣地圖搜尋結果",
                     category: .parking,
                     latitude: item.placemark.coordinate.latitude,
                     longitude: item.placemark.coordinate.longitude,
@@ -627,12 +820,82 @@ struct PhoneRootView: View {
                     totalCount: nil,
                     rateInfo: nil,
                     speedLimitKmh: nil,
-                    badgeText: "目的地"
+                    badgeText: "全台目的地"
                 )
             }
             merged.append(contentsOf: remote)
         }
+
+        // Exact street-address fallback (e.g. 台北市忠孝東路四段553巷) via CLGeocoder
+        if merged.isEmpty,
+           let placemarks = try? await CLGeocoder().geocodeAddressString("台灣 \(query)") {
+            let geoItems = placemarks.prefix(5).enumerated().compactMap { idx, pm -> POIItem? in
+                guard let coord = pm.location?.coordinate else { return nil }
+                return POIItem(
+                    id: "phone-geo-\(idx)-\(query)",
+                    name: pm.name ?? query,
+                    subtitle: [pm.administrativeArea, pm.locality, pm.thoroughfare, pm.subThoroughfare].compactMap { $0 }.joined(),
+                    category: .parking,
+                    latitude: coord.latitude,
+                    longitude: coord.longitude,
+                    availableCount: nil,
+                    totalCount: nil,
+                    rateInfo: nil,
+                    speedLimitKmh: nil,
+                    badgeText: "全台門牌"
+                )
+            }
+            merged.append(contentsOf: geoItems)
+        }
+
+        merged.append(contentsOf: localMatches)
         searchResults = merged
+    }
+
+    /// Searches real nearby parking / EV charging / gas stations anywhere in Taiwan using Apple MapKit (no API key needed).
+    private func refreshNearbyTaiwanPOIs(category: POICategory) async {
+        guard !isLoadingNearbyPOIs else { return }
+        let keyword: String
+        switch category {
+        case .parking: keyword = "停車場"
+        case .evCharging: keyword = "電動車充電站"
+        case .gasStation: keyword = "加油站"
+        default: return
+        }
+
+        isLoadingNearbyPOIs = true
+        defer { isLoadingNearbyPOIs = false }
+
+        let req = MKLocalSearch.Request()
+        req.naturalLanguageQuery = keyword
+        req.region = MKCoordinateRegion(
+            center: state.currentLocation.coordinate,
+            latitudinalMeters: 12000,
+            longitudinalMeters: 12000
+        )
+
+        guard let resp = try? await MKLocalSearch(request: req).start(), !resp.mapItems.isEmpty else { return }
+        let fetched = resp.mapItems.prefix(20).enumerated().map { idx, item in
+            POIItem(
+                id: "mk-nearby-\(category.rawValue)-\(idx)-\(item.name ?? "poi")",
+                name: item.name ?? keyword,
+                subtitle: item.placemark.title ?? "附近\(category.displayName)",
+                category: category,
+                latitude: item.placemark.coordinate.latitude,
+                longitude: item.placemark.coordinate.longitude,
+                availableCount: nil,
+                totalCount: nil,
+                rateInfo: nil,
+                speedLimitKmh: nil,
+                badgeText: "全台即時附近"
+            )
+        }
+        // Keep existing TDX live items if any, and merge MapKit nearby items
+        let existingIds = Set(state.allPOIs.map(\.id))
+        let fresh = fetched.filter { !existingIds.contains($0.id) }
+        if !fresh.isEmpty {
+            state.allPOIs.append(contentsOf: fresh)
+        }
     }
 
     private func planAndPreviewRoute(to poi: POIItem) async {

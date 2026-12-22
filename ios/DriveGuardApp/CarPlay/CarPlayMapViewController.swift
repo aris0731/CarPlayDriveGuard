@@ -44,7 +44,10 @@ final class CarPlayMapViewController: UIViewController {
         mapView.showsScale = false
         mapView.showsTraffic = true
         mapView.showsUserLocation = false
-        mapView.pointOfInterestFilter = .excludingAll
+        let config = MKStandardMapConfiguration(elevationStyle: .realistic)
+        config.showsTraffic = true
+        config.pointOfInterestFilter = .excludingAll
+        mapView.preferredConfiguration = config
 
         view.addSubview(mapView)
         NSLayoutConstraint.activate([
@@ -299,13 +302,27 @@ extension CarPlayMapViewController: MKMapViewDelegate {
             return view
         }
 
-        // Amap-style blue-white navigation arrow vehicle marker
-        let vehicleID = "AmapVehicleMarker"
+        // Customizable Waterdrop / Volvo XC60 / Sport / Arrow / Cyber vehicle marker
+        let style = AppState.shared.vehicleIconStyle
+        let vehicleID = "WaterdropVehicleMarker"
         let view = (mapView.dequeueReusableAnnotationView(withIdentifier: vehicleID) as? MKMarkerAnnotationView)
             ?? MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: vehicleID)
         view.annotation = annotation
-        view.markerTintColor = UIColor(red: 0.04, green: 0.52, blue: 1.0, alpha: 1.0)
-        view.glyphImage = UIImage(systemName: "location.north.fill")
+        switch style {
+        case .xc60:
+            view.markerTintColor = UIColor(red: 0.16, green: 0.34, blue: 0.58, alpha: 1.0)
+        case .bluebird:
+            view.markerTintColor = UIColor(red: 0.05, green: 0.65, blue: 0.91, alpha: 1.0)
+        case .waterdrop:
+            view.markerTintColor = UIColor(red: 0.08, green: 0.72, blue: 0.96, alpha: 1.0)
+        case .sport:
+            view.markerTintColor = UIColor.systemRed
+        case .arrow:
+            view.markerTintColor = UIColor(red: 0.04, green: 0.52, blue: 1.0, alpha: 1.0)
+        case .cyber:
+            view.markerTintColor = UIColor(red: 0.0, green: 0.75, blue: 0.45, alpha: 1.0)
+        }
+        view.glyphImage = UIImage(systemName: style.systemSymbolName)
         view.glyphTintColor = .white
         view.displayPriority = .required
         return view

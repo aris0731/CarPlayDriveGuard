@@ -35,6 +35,13 @@ final class LocationManager: NSObject, ObservableObject {
     func requestPermissionAndStart() {
         clManager.requestWhenInUseAuthorization()
         clManager.startUpdatingLocation()
+        clManager.startUpdatingHeading()
+        clManager.requestLocation()
+    }
+
+    func requestImmediateGPSFix() {
+        clManager.startUpdatingLocation()
+        clManager.requestLocation()
     }
 
     func startSimulatedDrive() {
@@ -165,12 +172,25 @@ final class LocationManager: NSObject, ObservableObject {
 }
 
 extension LocationManager: CLLocationManagerDelegate {
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        if status == .authorizedWhenInUse || status == .authorizedAlways {
+            manager.startUpdatingLocation()
+            manager.requestLocation()
+        }
+    }
+
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
         Task { @MainActor in
             guard !AppState.shared.isSimulatingDrive else { return }
+            AppState.shared.hasRealGPSFix = true
             let kmh = latest.speed >= 0 ? Int((latest.speed * 3.6).rounded()) : 0
-            applyLocation(latest, speedKmh: kmh, heading: latest.course)
+            applyLocation(latest, speedKmh: kmh, heading: latest.course >= 0 ? latest.course : AppState.shared.currentHeading)
         }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // Ignore transient CoreLocation lookup failures while waiting for GPS fix
     }
 }

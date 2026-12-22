@@ -73,12 +73,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-ipa"
-          NOTES="DriveGuard TW (Apple CarPlay + 高德風格 3D 導航 + 全台警政署測速 + TDX 路況/充電站 + iOS 26 Widget) 自動編譯未簽章 IPA（Commit: ${GITHUB_SHA::7}）。可搭配 Sideloadly / AltStore / SideStore / TrollStore 簽章安裝。"
+          NOTES="青鳥地圖（Bluebird Map 3D）— Apple CarPlay + 高德風 3D 立體建築導航 + 家/公司/最愛地點 + 6 款可切換車標 + 全台警政署測速 + TDX 路況/充電站 + iOS 26 Widget（Commit: ${GITHUB_SHA::7}）。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/DriveGuardTW-unsigned.ipa --clobber
-            gh release edit "$TAG" --notes "$NOTES"
+            gh release edit "$TAG" --title "青鳥地圖 — Latest iOS IPA" --notes "$NOTES"
           else
             gh release create "$TAG" dist/DriveGuardTW-unsigned.ipa \
-              --title "DriveGuard TW — Latest iOS IPA" \
+              --title "青鳥地圖 — Latest iOS IPA" \
               --notes "$NOTES"
           fi

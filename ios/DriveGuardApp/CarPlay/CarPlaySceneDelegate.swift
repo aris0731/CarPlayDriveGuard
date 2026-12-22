@@ -140,6 +140,23 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             onSelectCategory: { [weak self] category in
                 self?.presentPOIList(for: category)
             },
+            onSelectHome: { [weak self] in
+                if let home = AppState.shared.homePlace {
+                    self?.handleSelectedPOI(home)
+                } else {
+                    self?.presentFavoritesList()
+                }
+            },
+            onSelectWork: { [weak self] in
+                if let work = AppState.shared.workPlace {
+                    self?.handleSelectedPOI(work)
+                } else {
+                    self?.presentFavoritesList()
+                }
+            },
+            onSelectFavorites: { [weak self] in
+                self?.presentFavoritesList()
+            },
             onToggleSimDrive: { [weak self] in
                 LocationManager.shared.toggleSimulatedDrive()
                 self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
@@ -149,6 +166,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             }
         )
         interfaceController?.pushTemplate(grid, animated: true, completion: nil)
+    }
+
+    private func presentFavoritesList() {
+        let list = CarPlayTemplateBuilder.makeFavoritesListTemplate { [weak self] poi in
+            self?.handleSelectedPOI(poi)
+        }
+        interfaceController?.pushTemplate(list, animated: true, completion: nil)
     }
 
     private func presentPOIList(for category: POICategory) {
@@ -349,9 +373,8 @@ extension CarPlaySceneDelegate: CPSearchTemplateDelegate {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = query
         request.region = MKCoordinateRegion(
-            center: AppState.shared.currentLocation.coordinate,
-            latitudinalMeters: 15000,
-            longitudinalMeters: 15000
+            center: CLLocationCoordinate2D(latitude: 23.75, longitude: 120.95),
+            span: MKCoordinateSpan(latitudeDelta: 4.8, longitudeDelta: 3.8)
         )
 
         MKLocalSearch(request: request).start { [weak self] response, _ in
