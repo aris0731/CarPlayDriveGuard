@@ -575,14 +575,14 @@ struct PhoneRootView: View {
     }
 
     private func amapSpeedCameraCard(alert: ActiveRoadAlert) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ZStack {
                 Circle()
                     .fill(.white)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 42, height: 42)
                 Circle()
                     .stroke(alert.poi.category == .speedCamera ? Color.red : Color.orange, lineWidth: 5)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 42, height: 42)
                 if let limit = alert.poi.speedLimitKmh {
                     Text("\(limit)")
                         .font(.system(size: 16, weight: .black, design: .rounded))
@@ -593,23 +593,19 @@ struct PhoneRootView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(alert.title)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                Text(alert.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineLimit(1)
-            }
-            Spacer()
+            Text(alert.title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.white)
         }
-        .padding(12)
+        .padding(.vertical, 6)
+        .padding(.leading, 6)
+        .padding(.trailing, 16)
         .background(
-            (alert.isOverspeeding ? Color.red : Color.orange).opacity(0.95),
-            in: RoundedRectangle(cornerRadius: 16)
+            (alert.isOverspeeding ? Color.red : Color.black.opacity(0.84)),
+            in: Capsule()
         )
         .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var amapBottomControlBar: some View {

@@ -123,12 +123,15 @@ struct ActiveRoadAlert: Identifiable, Equatable {
     var title: String {
         if poi.category == .speedCamera {
             let limit = poi.speedLimitKmh ?? 50
-            return isOverspeeding ? "超速警示！限速 \(limit)" : "前方測速 限速 \(limit)"
+            return isOverspeeding ? "超速！限速 \(limit)" : "限速 \(limit)"
         }
-        return "路況提示：\(poi.badgeText ?? "注意行車")"
+        return poi.badgeText ?? "前方路況"
     }
 
     var subtitle: String {
-        "\(poi.name)（距離 \(distanceMeters) 公尺）"
+        if poi.category == .speedCamera {
+            return ""
+        }
+        return poi.name
     }
 }

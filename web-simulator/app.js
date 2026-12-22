@@ -1403,9 +1403,7 @@ function evaluateRoadAlerts(forceSpeak = false) {
 function showNavigationAlert(poi, distanceMeters, isOverspeeding, forceSpeak = false) {
   const banner = document.getElementById('navAlertBanner');
   const titleEl = document.getElementById('alertTitle');
-  const subEl = document.getElementById('alertSubtitle');
   const signEl = document.getElementById('alertSign');
-  const progEl = document.getElementById('alertProgressBar');
   const limitPill = document.getElementById('limitPill');
   const speedHud = document.getElementById('speedHud');
 
@@ -1414,40 +1412,32 @@ function showNavigationAlert(poi, distanceMeters, isOverspeeding, forceSpeak = f
   speedHud.classList.toggle('overspeed', isOverspeeding);
 
   if (poi.category === 'speed_camera') {
+    const limit = poi.speedLimit || 50;
     signEl.classList.remove('traffic');
-    signEl.textContent = String(poi.speedLimit || 50);
-    titleEl.textContent = isOverspeeding
-      ? `您已超速！電子眼限速 ${poi.speedLimit}`
-      : `前方${poi.badge || '測速拍照'} · 限速 ${poi.speedLimit}`;
-    limitPill.textContent = `限速 ${poi.speedLimit}`;
+    signEl.textContent = String(limit);
+    titleEl.textContent = isOverspeeding ? `超速！限速 ${limit}` : `限速 ${limit}`;
+    limitPill.textContent = `限速 ${limit}`;
     limitPill.classList.remove('hidden');
   } else {
     signEl.classList.add('traffic');
     signEl.textContent = '⚠️';
-    titleEl.textContent = `前方路況：${poi.badge || '注意行車'}`;
+    titleEl.textContent = poi.badge || '前方路況';
     limitPill.classList.add('hidden');
-  }
-  subEl.textContent = `${poi.name}（距離 ${distanceMeters} 公尺）`;
-  if (progEl) {
-    const pct = Math.max(10, Math.min(100, Math.round((1 - distanceMeters / 520) * 100)));
-    progEl.style.width = `${pct}%`;
   }
 
   const now = Date.now();
   const last = state.lastSpokenAt[poi.id] || 0;
   if (forceSpeak || now - last > 18000) {
     state.lastSpokenAt[poi.id] = now;
-    logEvent('CPMapTemplate', `present(WaterdropAlert: ${titleEl.textContent} / ${distanceMeters}m)`);
+    logEvent('CPMapTemplate', `present(SpeedLimit: ${titleEl.textContent} / ${distanceMeters}m)`);
     if (poi.category === 'speed_camera') {
-      const isSection = (poi.badge || '').includes('區間');
+      const limit = poi.speedLimit || 50;
       const msg = isOverspeeding
-        ? `前方 ${distanceMeters} 公尺有${poi.badge}，限速 ${poi.speedLimit} 公里，您已超速，請減速慢行。`
-        : isSection
-          ? `前方 ${distanceMeters} 公尺進入區間測速路段，限速 ${poi.speedLimit} 公里，請注意控制平均車速。`
-          : `前方 ${distanceMeters} 公尺有${poi.badge}，限速 ${poi.speedLimit} 公里。`;
+        ? `前方測速，限速 ${limit} 公里，您已超速，請減速慢行。`
+        : `前方測速，限速 ${limit} 公里。`;
       speakZH(msg);
     } else {
-      speakZH(`前方 ${distanceMeters} 公尺路況提醒，${poi.name}`);
+      speakZH(`前方路況提醒，${poi.name}`);
     }
   }
 }
@@ -1680,10 +1670,9 @@ function bindEvents() {
     openListTemplate('ev_charging');
   };
 
-  document.getElementById('btnAlertAck').onclick = () => {
+  document.getElementById('navAlertBanner').onclick = () => {
     document.getElementById('navAlertBanner').classList.add('hidden');
   };
-  document.getElementById('btnAlertMute').onclick = toggleVoice;
   document.getElementById('btnVoiceToggle').onclick = toggleVoice;
 
   document.getElementById('btnRecenter').onclick = () => {

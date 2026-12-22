@@ -1243,26 +1243,30 @@ body.volvo-sensus #btnOpenFavorites {
   cursor: pointer;
 }
 
-/* CPNavigationAlert Banner (bottom-left like real CarPlay, never overlaps top Maneuver card) */
+/* Minimal Speed Limit Pill (bottom-left like real CarPlay, never blocks the 3D map) */
 .cp-nav-alert {
   position: absolute;
   bottom: 14px;
   left: 14px;
   z-index: 550;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  background: rgba(255, 159, 10, 0.96);
-  color: #151004;
-  border-radius: 16px;
-  padding: 12px 14px;
-  max-width: calc(100% - 116px);
-  min-width: 300px;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+  gap: 10px;
+  background: rgba(18, 23, 33, 0.92);
+  backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 16px 6px 6px;
+  min-width: 0;
+  width: auto;
+  cursor: pointer;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5);
 }
 
 .cp-nav-alert.overspeed {
-  background: rgba(255, 59, 48, 0.97);
+  background: rgba(235, 45, 38, 0.96);
+  border-color: rgba(255, 255, 255, 0.5);
   color: #fff;
   animation: pulseAlert 0.9s infinite alternate;
 }

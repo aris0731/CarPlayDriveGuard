@@ -158,21 +158,15 @@ enum CarPlayTemplateBuilder {
 
         let iconName = alert.poi.category == .speedCamera ? "camera.metering.spot" : "exclamationmark.triangle.fill"
         let tint: UIColor = alert.isOverspeeding ? .systemRed : .systemYellow
-        let compactTitle: String = {
-            if alert.poi.category == .speedCamera, let limit = alert.poi.speedLimitKmh {
-                return alert.isOverspeeding ? "超速！限 \(limit)" : "測速 限 \(limit)"
-            }
-            return alert.poi.badgeText ?? "前方路況"
-        }()
-        let compactSub = "\(alert.distanceMeters)m · \(alert.poi.name)"
+        let subtitles: [String] = alert.subtitle.isEmpty ? [] : [alert.subtitle]
 
         return CPNavigationAlert(
-            titleVariants: [alert.title, compactTitle],
-            subtitleVariants: [alert.subtitle, compactSub],
+            titleVariants: [alert.title],
+            subtitleVariants: subtitles,
             image: symbolImage(iconName, tint: tint),
             primaryAction: primary,
             secondaryAction: secondary,
-            duration: 8.0
+            duration: 6.0
         )
     }
 
