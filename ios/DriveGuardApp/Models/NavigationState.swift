@@ -73,6 +73,9 @@ final class AppState: ObservableObject {
     // MARK: - Speed Camera & Traffic Alert
     @Published var activeAlert: ActiveRoadAlert?
     @Published var voiceAlertsEnabled: Bool = true
+    @Published var turnVoiceAlertsEnabled: Bool = (UserDefaults.standard.object(forKey: "bluebird.voice.turnPreAlert") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(turnVoiceAlertsEnabled, forKey: "bluebird.voice.turnPreAlert") }
+    }
     @Published var alertDistanceMeters: Double = 450
 
     // MARK: - Navigation State

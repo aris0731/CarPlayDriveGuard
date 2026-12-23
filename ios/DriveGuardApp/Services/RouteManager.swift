@@ -3,8 +3,89 @@ import CoreLocation
 import Foundation
 import MapKit
 
+/// Normalized turn maneuver classification for dynamic icons, CarPlay CPLaneGuidance, and TTS.
+enum TurnDirectionKind: Equatable {
+    case straight
+    case slightLeft
+    case left
+    case slightRight
+    case right
+    case uTurn
+    case roundabout
+    case ramp
+    case arrive
+
+    var sfSymbolName: String {
+        switch self {
+        case .straight: return "arrow.up"
+        case .slightLeft: return "arrow.up.left"
+        case .left: return "arrow.turn.up.left"
+        case .slightRight: return "arrow.up.right"
+        case .right: return "arrow.turn.up.right"
+        case .uTurn: return "arrow.uturn.left"
+        case .roundabout: return "arrow.triangle.2.circlepath"
+        case .ramp: return "arrow.merge"
+        case .arrive: return "flag.checkered"
+        }
+    }
+
+    static func infer(from instruction: String) -> TurnDirectionKind {
+        let lower = instruction.lowercased()
+        if instruction.contains("抵達") || lower.contains("arrive") || lower.contains("destination") {
+            return .arrive
+        }
+        if instruction.contains("迴轉") || instruction.contains("掉頭") || lower.contains("u-turn") || lower.contains("uturn") {
+            return .uTurn
+        }
+        if instruction.contains("圓環") || lower.contains("roundabout") {
+            return .roundabout
+        }
+        if instruction.contains("微左") || instruction.contains("靠左") || instruction.contains("偏左")
+            || lower.contains("slight left") || lower.contains("keep left") {
+            return .slightLeft
+        }
+        if instruction.contains("微右") || instruction.contains("靠右") || instruction.contains("偏右")
+            || lower.contains("slight right") || lower.contains("keep right") {
+            return .slightRight
+        }
+        if instruction.contains("左") || lower.contains("left") {
+            return .left
+        }
+        if instruction.contains("右") || lower.contains("right") {
+            return .right
+        }
+        if instruction.contains("匝道") || instruction.contains("交流道") || instruction.contains("併入")
+            || lower.contains("ramp") || lower.contains("merge") || lower.contains("exit") {
+            return .ramp
+        }
+        return .straight
+    }
+}
+
+/// Indexed upcoming turn maneuver positioned along the active route polyline.
+struct IndexedRouteStep: Equatable {
+    let index: Int
+    let instruction: String
+    let direction: TurnDirectionKind
+    let coordinate: CLLocationCoordinate2D
+    let maneuverRouteMeters: CLLocationDistance
+    let approachDistanceMeters: CLLocationDistance
+
+    static func == (lhs: IndexedRouteStep, rhs: IndexedRouteStep) -> Bool {
+        lhs.index == rhs.index && lhs.instruction == rhs.instruction
+    }
+}
+
+private enum TurnAnnouncementStage: Hashable {
+    case far500
+    case mid200
+    case now50
+    case arrive150
+}
+
 /// Full traffic-aware routing engine backed by Apple MKDirections:
 /// - Calculates up to 3 alternative traffic-aware routes honoring Avoid Highways / Avoid Tolls preferences
+/// - Tracks exact GPS progress along route polyline & triggers 3-stage turn voice pre-announcements (500m / 200m / 50m)
 /// - Automatically reroutes (Auto-Reroute) if the driver deviates > 65m off the active route polyline
 /// - Periodically re-evaluates live traffic every 3 minutes and suggests switching when a route saves >= 3 minutes
 @MainActor
@@ -13,11 +94,22 @@ final class RouteManager {
 
     var onRouteUpdated: ((MKRoute?, POIItem?) -> Void)?
     var onFasterRouteSuggested: ((FasterRouteSuggestion) -> Void)?
+    var onActiveStepChanged: ((IndexedRouteStep, IndexedRouteStep?, CLLocationDistance) -> Void)?
 
     private var consecutiveOffRouteTicks = 0
     private var lastRerouteAt: Date = .distantPast
     private var lastTrafficCheckAt: Date = .distantPast
     private var isCheckingTraffic = false
+
+    // Polyline geometry & step tracking for real GPS turn-by-turn announcements
+    private var routeMapPoints: [MKMapPoint] = []
+    private var routeCumulativeMeters: [CLLocationDistance] = []
+    private var totalRouteMeters: CLLocationDistance = 0
+    private var indexedSteps: [IndexedRouteStep] = []
+    private var activeStepIndex: Int = 0
+    private var lastNotifiedStepIndex: Int = -1
+    private var lastMatchedPolylineIndex: Int = 0
+    private var announcedStagesByStep: [Int: Set<TurnAnnouncementStage>] = [:]
 
     private let offRouteThresholdMeters: CLLocationDistance = 65
     private let rerouteCooldownSeconds: TimeInterval = 15
@@ -55,7 +147,8 @@ final class RouteManager {
         state.remainingDistanceMeters = fastest.distance
         state.remainingTimeSeconds = fastest.expectedTravelTime
         state.routeProgressFraction = 0
-        syncStepInstructions(for: fastest, progressFraction: 0, destinationName: destination.name)
+        prepareRouteGeometry(for: fastest, destinationName: destination.name)
+        publishCurrentStepToState(traveledMeters: 0, location: state.currentLocation, destinationName: destination.name, allowSpeech: false)
         onRouteUpdated?(fastest, destination)
         return topRoutes
     }
@@ -73,7 +166,8 @@ final class RouteManager {
         state.activeRoute = chosen
         state.remainingDistanceMeters = chosen.distance
         state.remainingTimeSeconds = chosen.expectedTravelTime
-        syncStepInstructions(for: chosen, progressFraction: 0, destinationName: dest.name)
+        prepareRouteGeometry(for: chosen, destinationName: dest.name)
+        publishCurrentStepToState(traveledMeters: 0, location: state.currentLocation, destinationName: dest.name, allowSpeech: false)
         onRouteUpdated?(chosen, dest)
     }
 
@@ -94,12 +188,20 @@ final class RouteManager {
         lastRerouteAt = Date()
         lastTrafficCheckAt = Date()
 
-        syncStepInstructions(for: route, progressFraction: 0, destinationName: destination.name)
+        prepareRouteGeometry(for: route, destinationName: destination.name)
+        publishCurrentStepToState(traveledMeters: 0, location: state.currentLocation, destinationName: destination.name, allowSpeech: false)
         onRouteUpdated?(route, destination)
 
         if state.voiceAlertsEnabled {
             let mins = max(1, Int((route.expectedTravelTime / 60).rounded()))
-            SpeedAlertEngine.shared.speak(text: "青鳥地圖開始導航，前往\(destination.name)，含即時路況預計 \(mins) 分鐘。")
+            var startSpeech = "青鳥地圖開始導航，前往\(destination.name)，含即時路況預計 \(mins) 分鐘。"
+            if state.turnVoiceAlertsEnabled, let firstTurn = indexedSteps.first, firstTurn.direction != .arrive {
+                let d = Int(firstTurn.maneuverRouteMeters.rounded())
+                if d >= 50 && d <= 800 {
+                    startSpeech += "前方 \(roundMetersForSpeech(Double(d))) 公尺，\(cleanSpokenInstruction(firstTurn.instruction))。"
+                }
+            }
+            SpeedAlertEngine.shared.speak(text: startSpeech, interrupt: true)
         }
     }
 
@@ -114,11 +216,12 @@ final class RouteManager {
         consecutiveOffRouteTicks = 0
         lastTrafficCheckAt = Date()
 
-        syncStepInstructions(for: suggestion.route, progressFraction: 0, destinationName: dest.name)
+        prepareRouteGeometry(for: suggestion.route, destinationName: dest.name)
+        publishCurrentStepToState(traveledMeters: 0, location: state.currentLocation, destinationName: dest.name, allowSpeech: false)
         onRouteUpdated?(suggestion.route, dest)
 
         if state.voiceAlertsEnabled {
-            SpeedAlertEngine.shared.speak(text: "已為您切換至更省時路線，預計可節省 \(suggestion.savedMinutes) 分鐘。")
+            SpeedAlertEngine.shared.speak(text: "已為您切換至更省時路線，預計可節省 \(suggestion.savedMinutes) 分鐘。", interrupt: true)
         }
     }
 
@@ -143,38 +246,55 @@ final class RouteManager {
         state.remainingTimeSeconds = 0
         state.routeProgressFraction = 0
         consecutiveOffRouteTicks = 0
+        resetStepTracking()
         onRouteUpdated?(nil, nil)
     }
 
-    // MARK: - Live Progress, Auto-Reroute & Periodic Traffic Avoidance
+    // MARK: - Live Progress, GPS Turn Pre-Announcements, Auto-Reroute & Traffic Avoidance
 
     func updateProgress(from location: CLLocation, simulatedFraction: Double? = nil) {
         let state = AppState.shared
         guard state.isNavigating, let dest = state.selectedDestination else { return }
 
-        let totalDist = max(1.0, state.activeRoute?.distance ?? location.distance(from: dest.location))
+        if routeMapPoints.isEmpty, let active = state.activeRoute {
+            prepareRouteGeometry(for: active, destinationName: dest.name)
+        }
+
+        let effectiveTotal = max(1.0, totalRouteMeters > 1 ? totalRouteMeters : (state.activeRoute?.distance ?? location.distance(from: dest.location)))
         let directMeters = location.distance(from: dest.location)
 
-        let fraction: Double
+        let traveledMeters: CLLocationDistance
         if let simFrac = simulatedFraction {
-            fraction = max(0, min(1, simFrac))
-            state.remainingDistanceMeters = max(0, totalDist * (1.0 - fraction))
+            let clamped = max(0, min(1, simFrac))
+            traveledMeters = effectiveTotal * clamped
+            state.routeProgressFraction = clamped
+            state.remainingDistanceMeters = max(0, effectiveTotal - traveledMeters)
+        } else if !routeMapPoints.isEmpty {
+            let matched = projectAlongRoute(coordinate: location.coordinate)
+            traveledMeters = matched.traveledMeters
+            let rem = max(0, effectiveTotal - traveledMeters)
+            state.remainingDistanceMeters = rem
+            state.routeProgressFraction = max(0, min(1, traveledMeters / effectiveTotal))
         } else {
             state.remainingDistanceMeters = directMeters
-            fraction = max(0, min(1, 1.0 - (directMeters / totalDist)))
+            let frac = max(0, min(1, 1.0 - (directMeters / effectiveTotal)))
+            state.routeProgressFraction = frac
+            traveledMeters = effectiveTotal * frac
         }
-        state.routeProgressFraction = fraction
 
         let speedMps = max(8.0, Double(max(state.currentSpeedKmh, 30)) / 3.6)
         state.remainingTimeSeconds = state.remainingDistanceMeters / speedMps
 
-        if let route = state.activeRoute {
-            syncStepInstructions(for: route, progressFraction: fraction, destinationName: dest.name)
-        }
+        publishCurrentStepToState(
+            traveledMeters: traveledMeters,
+            location: location,
+            destinationName: dest.name,
+            allowSpeech: true
+        )
 
-        if state.remainingDistanceMeters < 40 || directMeters < 40 {
+        if state.remainingDistanceMeters < 38 || directMeters < 38 {
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: "已抵達目的地\(dest.name)，導航結束。")
+                SpeedAlertEngine.shared.speak(text: "已抵達目的地\(dest.name)，導航結束。", interrupt: true)
             }
             stopNavigation()
             return
@@ -207,6 +327,304 @@ final class RouteManager {
         }
     }
 
+    // MARK: - Geometric Step Indexing & 3-Stage Turn Pre-Announcements
+
+    private func resetStepTracking() {
+        routeMapPoints = []
+        routeCumulativeMeters = []
+        totalRouteMeters = 0
+        indexedSteps = []
+        activeStepIndex = 0
+        lastNotifiedStepIndex = -1
+        lastMatchedPolylineIndex = 0
+        announcedStagesByStep = [:]
+    }
+
+    private func prepareRouteGeometry(for route: MKRoute, destinationName: String) {
+        resetStepTracking()
+
+        let poly = route.polyline
+        let count = poly.pointCount
+        guard count >= 2 else {
+            totalRouteMeters = route.distance
+            return
+        }
+
+        let ptr = poly.points()
+        var pts: [MKMapPoint] = []
+        pts.reserveCapacity(count)
+        var cum: [CLLocationDistance] = []
+        cum.reserveCapacity(count)
+
+        var running: CLLocationDistance = 0
+        for i in 0..<count {
+            let p = ptr[i]
+            pts.append(p)
+            if i > 0 {
+                running += pts[i - 1].distance(to: p)
+            }
+            cum.append(running)
+        }
+
+        self.routeMapPoints = pts
+        self.routeCumulativeMeters = cum
+        self.totalRouteMeters = max(route.distance, running)
+
+        // Map each MKRoute.Step maneuver coordinate forward along the route polyline
+        var rawNodes: [IndexedRouteStep] = []
+        var searchCursor = 0
+        var prevManeuverDist: CLLocationDistance = 0
+
+        for step in route.steps {
+            let text = step.instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+
+            let stepPt: MKMapPoint
+            if step.polyline.pointCount > 0 {
+                stepPt = step.polyline.points()[0]
+            } else {
+                stepPt = pts[min(searchCursor, pts.count - 1)]
+            }
+
+            let matchedIdx = findNearestPointIndex(to: stepPt, startingAt: searchCursor)
+            searchCursor = matchedIdx
+            let routeMeters = cum[matchedIdx]
+            let approach = max(0, routeMeters - prevManeuverDist)
+            prevManeuverDist = routeMeters
+
+            rawNodes.append(
+                IndexedRouteStep(
+                    index: rawNodes.count,
+                    instruction: text,
+                    direction: TurnDirectionKind.infer(from: text),
+                    coordinate: stepPt.coordinate,
+                    maneuverRouteMeters: routeMeters,
+                    approachDistanceMeters: approach
+                )
+            )
+        }
+
+        // Skip trivial 0m departure step when subsequent real turns exist so HUD counts down to first intersection
+        if rawNodes.count > 1, rawNodes[0].maneuverRouteMeters < 18, rawNodes[0].direction == .straight {
+            rawNodes.removeFirst()
+        }
+
+        // Ensure a final arrival marker exists at route end
+        if let lastCoord = pts.last?.coordinate {
+            let needsArrival = rawNodes.last.map { $0.direction != .arrive && (totalRouteMeters - $0.maneuverRouteMeters) > 35 } ?? true
+            if needsArrival {
+                let prevDist = rawNodes.last?.maneuverRouteMeters ?? 0
+                rawNodes.append(
+                    IndexedRouteStep(
+                        index: rawNodes.count,
+                        instruction: "抵達目的地 \(destinationName)",
+                        direction: .arrive,
+                        coordinate: lastCoord,
+                        maneuverRouteMeters: totalRouteMeters,
+                        approachDistanceMeters: max(0, totalRouteMeters - prevDist)
+                    )
+                )
+            }
+        }
+
+        // Re-index cleanly
+        self.indexedSteps = rawNodes.enumerated().map { idx, n in
+            IndexedRouteStep(
+                index: idx,
+                instruction: n.instruction,
+                direction: n.direction,
+                coordinate: n.coordinate,
+                maneuverRouteMeters: n.maneuverRouteMeters,
+                approachDistanceMeters: n.approachDistanceMeters
+            )
+        }
+    }
+
+    private func findNearestPointIndex(to target: MKMapPoint, startingAt startIdx: Int) -> Int {
+        guard !routeMapPoints.isEmpty else { return 0 }
+        let clampedStart = max(0, min(startIdx, routeMapPoints.count - 1))
+        var bestIdx = clampedStart
+        var bestDist = CLLocationDistance.greatestFiniteMagnitude
+        for i in clampedStart..<routeMapPoints.count {
+            let d = routeMapPoints[i].distance(to: target)
+            if d < bestDist {
+                bestDist = d
+                bestIdx = i
+                if d < 6 { break }
+            }
+        }
+        return bestIdx
+    }
+
+    private func projectAlongRoute(coordinate: CLLocationCoordinate2D) -> (traveledMeters: CLLocationDistance, distanceToRoute: CLLocationDistance) {
+        let target = MKMapPoint(coordinate)
+        let count = routeMapPoints.count
+        guard count > 0 else { return (0, 0) }
+
+        // Local monotonic window first for O(1) fast tracking & no backwards jump on loops
+        let lo = max(0, lastMatchedPolylineIndex - 4)
+        let hi = min(count - 1, lastMatchedPolylineIndex + 90)
+        var bestIdx = lo
+        var bestDist = CLLocationDistance.greatestFiniteMagnitude
+        for i in lo...hi {
+            let d = routeMapPoints[i].distance(to: target)
+            if d < bestDist {
+                bestDist = d
+                bestIdx = i
+            }
+        }
+
+        // Fallback to full scan if vehicle jumped far (e.g. simulator teleport or GPS gap)
+        if bestDist > 85 {
+            for i in 0..<count {
+                let d = routeMapPoints[i].distance(to: target)
+                if d < bestDist {
+                    bestDist = d
+                    bestIdx = i
+                }
+            }
+        }
+
+        lastMatchedPolylineIndex = bestIdx
+        return (routeCumulativeMeters[bestIdx], bestDist)
+    }
+
+    private func publishCurrentStepToState(
+        traveledMeters: CLLocationDistance,
+        location: CLLocation,
+        destinationName: String,
+        allowSpeech: Bool
+    ) {
+        let state = AppState.shared
+        guard !indexedSteps.isEmpty else {
+            state.nextStepInstruction = "沿路線前往 \(destinationName)"
+            state.secondaryStepInstruction = "隨後抵達 \(destinationName)"
+            state.currentStepDistanceMeters = state.remainingDistanceMeters
+            return
+        }
+
+        // Advance activeStepIndex as driver passes each maneuver intersection
+        while activeStepIndex < indexedSteps.count - 1 {
+            let cur = indexedSteps[activeStepIndex]
+            let alongRemaining = cur.maneuverRouteMeters - traveledMeters
+            let directToTurn = location.distance(
+                from: CLLocation(latitude: cur.coordinate.latitude, longitude: cur.coordinate.longitude)
+            )
+            if alongRemaining < -15 || (!state.isSimulatingDrive && alongRemaining < 22 && directToTurn < 20) {
+                activeStepIndex += 1
+            } else {
+                break
+            }
+        }
+
+        let current = indexedSteps[activeStepIndex]
+        let nextStep = (activeStepIndex + 1 < indexedSteps.count) ? indexedSteps[activeStepIndex + 1] : nil
+
+        let alongRemaining = max(0, current.maneuverRouteMeters - traveledMeters)
+        let directToTurn = location.distance(
+            from: CLLocation(latitude: current.coordinate.latitude, longitude: current.coordinate.longitude)
+        )
+        let distanceToTurn: CLLocationDistance
+        if !state.isSimulatingDrive && alongRemaining < 90 {
+            distanceToTurn = max(0, min(alongRemaining, directToTurn))
+        } else {
+            distanceToTurn = alongRemaining
+        }
+
+        state.nextStepInstruction = current.instruction
+        state.currentStepDistanceMeters = distanceToTurn
+        if let next = nextStep {
+            state.secondaryStepInstruction = "隨後 \(next.instruction)"
+        } else {
+            state.secondaryStepInstruction = "隨後抵達 \(destinationName)"
+        }
+
+        if activeStepIndex != lastNotifiedStepIndex {
+            lastNotifiedStepIndex = activeStepIndex
+            onActiveStepChanged?(current, nextStep, distanceToTurn)
+        }
+
+        if allowSpeech && state.voiceAlertsEnabled && state.turnVoiceAlertsEnabled {
+            evaluateTurnVoicePreAnnouncement(current: current, nextStep: nextStep, distanceToTurn: distanceToTurn)
+        }
+    }
+
+    private func evaluateTurnVoicePreAnnouncement(
+        current: IndexedRouteStep,
+        nextStep: IndexedRouteStep?,
+        distanceToTurn: CLLocationDistance
+    ) {
+        var spoken = announcedStagesByStep[current.index] ?? []
+        let spokenAction = cleanSpokenInstruction(current.instruction)
+
+        // Arrival pre-announcement at 150m
+        if current.direction == .arrive {
+            if distanceToTurn <= 160 && distanceToTurn >= 55 && !spoken.contains(.arrive150) {
+                spoken.insert(.arrive150)
+                announcedStagesByStep[current.index] = spoken
+                let d = roundMetersForSpeech(distanceToTurn)
+                SpeedAlertEngine.shared.speak(text: "前方 \(d) 公尺即將\(spokenAction)。", interrupt: false)
+            }
+            return
+        }
+
+        // Stage 3: Imminent Turn (~50m) — highest priority, chains immediate following turn if <= 160m away
+        if distanceToTurn <= 68 && distanceToTurn >= 8 {
+            if !spoken.contains(.now50) {
+                spoken.formUnion([.far500, .mid200, .now50])
+                announcedStagesByStep[current.index] = spoken
+                var msg = "即將\(spokenAction)"
+                if let next = nextStep,
+                   next.direction != .arrive,
+                   (next.maneuverRouteMeters - current.maneuverRouteMeters) <= 160 {
+                    msg += "，轉彎後隨即\(cleanSpokenInstruction(next.instruction))"
+                }
+                msg += "。"
+                SpeedAlertEngine.shared.speak(text: msg, interrupt: true)
+            }
+            return
+        }
+
+        // Stage 2: Lane Preparation (~200m)
+        if distanceToTurn <= 220 && distanceToTurn > 68 {
+            if !spoken.contains(.mid200) {
+                spoken.formUnion([.far500, .mid200])
+                announcedStagesByStep[current.index] = spoken
+                let d = roundMetersForSpeech(distanceToTurn)
+                SpeedAlertEngine.shared.speak(text: "前方 \(d) 公尺，\(spokenAction)。", interrupt: false)
+            }
+            return
+        }
+
+        // Stage 1: Early Warning (~500m) for long approaches, ramps, or faster driving speeds
+        if distanceToTurn <= 530 && distanceToTurn > 260 {
+            let shouldAnnounceFar = current.approachDistanceMeters >= 340
+                || AppState.shared.currentSpeedKmh >= 48
+                || current.direction == .ramp
+            if shouldAnnounceFar && !spoken.contains(.far500) {
+                spoken.insert(.far500)
+                announcedStagesByStep[current.index] = spoken
+                let d = roundMetersForSpeech(distanceToTurn)
+                SpeedAlertEngine.shared.speak(text: "前方 \(d) 公尺，請準備\(spokenAction)。", interrupt: false)
+            }
+        }
+    }
+
+    private func roundMetersForSpeech(_ meters: CLLocationDistance) -> Int {
+        if meters >= 430 { return 500 }
+        if meters >= 340 { return 400 }
+        if meters >= 250 { return 300 }
+        if meters >= 170 { return 200 }
+        if meters >= 120 { return 150 }
+        if meters >= 75 { return 100 }
+        return 50
+    }
+
+    private func cleanSpokenInstruction(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "沿路線行駛" : trimmed
+    }
+
     private func performAutoReroute(to destination: POIItem) async {
         let state = AppState.shared
         state.isRerouting = true
@@ -221,11 +639,12 @@ final class RouteManager {
             state.remainingDistanceMeters = newBest.distance
             state.remainingTimeSeconds = newBest.expectedTravelTime
             state.routeProgressFraction = 0
-            syncStepInstructions(for: newBest, progressFraction: 0, destinationName: destination.name)
+            prepareRouteGeometry(for: newBest, destinationName: destination.name)
+            publishCurrentStepToState(traveledMeters: 0, location: state.currentLocation, destinationName: destination.name, allowSpeech: false)
             onRouteUpdated?(newBest, destination)
 
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: "您已偏離路線，已為您重新規劃最佳路線。")
+                SpeedAlertEngine.shared.speak(text: "您已偏離路線，已為您重新規劃最佳路線。", interrupt: true)
             }
         } catch {
             // Keep existing route if network temporarily drops
@@ -260,7 +679,7 @@ final class RouteManager {
             onFasterRouteSuggested?(suggestion)
 
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: "前方路況變化，發現更省時路線，可節省約 \(savedMins) 分鐘，點擊即可切換。")
+                SpeedAlertEngine.shared.speak(text: "前方路況變化，發現更省時路線，可節省約 \(savedMins) 分鐘，點擊即可切換。", interrupt: false)
             }
         }
     }
@@ -280,28 +699,6 @@ final class RouteManager {
         }
         let lastDist = target.distance(to: pts[count - 1])
         return min(minMeters, lastDist)
-    }
-
-    private func syncStepInstructions(for route: MKRoute, progressFraction: Double, destinationName: String) {
-        let state = AppState.shared
-        let steps = route.steps.filter { !$0.instructions.isEmpty }
-        guard !steps.isEmpty else {
-            state.nextStepInstruction = "沿路線前往 \(destinationName)"
-            state.secondaryStepInstruction = "隨後抵達 \(destinationName)"
-            state.currentStepDistanceMeters = state.remainingDistanceMeters
-            return
-        }
-
-        let idx = min(steps.count - 1, Int(progressFraction * Double(steps.count)))
-        let current = steps[idx]
-        state.nextStepInstruction = current.instructions
-        state.currentStepDistanceMeters = max(20, min(state.remainingDistanceMeters, current.distance))
-
-        if idx + 1 < steps.count {
-            state.secondaryStepInstruction = "隨後 \(steps[idx + 1].instructions)"
-        } else {
-            state.secondaryStepInstruction = "隨後抵達 \(destinationName)"
-        }
     }
 
     // MARK: - CarPlay Multi-Route CPTrip Builder

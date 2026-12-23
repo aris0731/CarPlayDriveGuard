@@ -88,8 +88,9 @@ struct SettingsView: View {
 
                 Section("測速與語音預警") {
                     Toggle("中文語音播報警示", isOn: $state.voiceAlertsEnabled)
+                    Toggle("路口轉彎三段式語音預報（500 / 200 / 50m）", isOn: $state.turnVoiceAlertsEnabled)
                     VStack(alignment: .leading) {
-                        Text("提前預警距離：\(Int(state.alertDistanceMeters)) 公尺")
+                        Text("測速提前預警距離：\(Int(state.alertDistanceMeters)) 公尺")
                         Slider(value: $state.alertDistanceMeters, in: 200...800, step: 50)
                     }
                 }

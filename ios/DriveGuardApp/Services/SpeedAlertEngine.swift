@@ -103,12 +103,14 @@ final class SpeedAlertEngine {
         speak(text: message)
     }
 
-    func speak(text: String) {
+    func speak(text: String, interrupt: Bool = true) {
         try? AVAudioSession.sharedInstance().setActive(true)
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-TW")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.02
-        synthesizer.stopSpeaking(at: .word)
+        if interrupt {
+            synthesizer.stopSpeaking(at: .word)
+        }
         synthesizer.speak(utterance)
     }
 }

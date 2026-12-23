@@ -224,6 +224,10 @@ const state = {
   previewPOI: null,
   navDestination: null,
   activeRoute: null,
+  routeIndexedSteps: [],
+  routeCumulativeMeters: [],
+  activeStepIdx: 0,
+  announcedTurnStages: {},
   lastSpokenAt: {},
   templateStack: [],
   npaCount: 0,
@@ -1057,14 +1061,167 @@ function updateCarHeadingVisual(deg) {
 }
 
 function turnSymbolAndText(step, fallbackName) {
-  if (!step) return { arrow: '↑', action: `沿路線前往 ${fallbackName}`, lanePattern: [0, 1, 1, 0] };
+  if (!step) return { arrow: '↑', action: `沿路線前往 ${fallbackName}`, lanePattern: [0, 1, 1, 0], isTurn: false };
+  const type = (step.type || '').toLowerCase();
   const mod = (step.modifier || '').toLowerCase();
   const road = step.name && step.name !== '前方道路' ? step.name : fallbackName;
-  if (step.type === 'arrive') return { arrow: '🏁', action: `即將抵達 ${fallbackName}`, lanePattern: [0, 0, 1, 1] };
-  if (mod.includes('left')) return { arrow: '↰', action: `左轉進入 ${road}`, lanePattern: [1, 1, 0, 0] };
-  if (mod.includes('right')) return { arrow: '↱', action: `右轉進入 ${road}`, lanePattern: [0, 0, 1, 1] };
-  if (mod.includes('uturn')) return { arrow: '↶', action: `迴轉進入 ${road}`, lanePattern: [1, 0, 0, 0] };
-  return { arrow: '↑', action: `直行 ${road}`, lanePattern: [0, 1, 1, 0] };
+  if (type === 'arrive') return { arrow: '🏁', action: `抵達 ${fallbackName}`, lanePattern: [0, 0, 1, 1], isTurn: false, isArrive: true };
+  if (type === 'roundabout' || type === 'rotary') return { arrow: '↻', action: `進入圓環並駛向 ${road}`, lanePattern: [0, 1, 1, 0], isTurn: true };
+  if (mod.includes('uturn')) return { arrow: '↶', action: `迴轉進入 ${road}`, lanePattern: [1, 0, 0, 0], isTurn: true };
+  if (type === 'off ramp' || type === 'on ramp') {
+    const dir = mod.includes('left') ? '靠左' : '靠右';
+    return { arrow: mod.includes('left') ? '↖' : '↗', action: `${dir}駛入匝道前往 ${road}`, lanePattern: mod.includes('left') ? [1, 1, 0, 0] : [0, 0, 1, 1], isTurn: true, isRamp: true };
+  }
+  if (mod.includes('slight left')) return { arrow: '↖', action: `微左靠進入 ${road}`, lanePattern: [1, 1, 0, 0], isTurn: true };
+  if (mod.includes('slight right')) return { arrow: '↗', action: `微右靠進入 ${road}`, lanePattern: [0, 0, 1, 1], isTurn: true };
+  if (mod.includes('left')) return { arrow: '↰', action: `左轉進入 ${road}`, lanePattern: [1, 1, 0, 0], isTurn: true };
+  if (mod.includes('right')) return { arrow: '↱', action: `右轉進入 ${road}`, lanePattern: [0, 0, 1, 1], isTurn: true };
+  if (type === 'merge') return { arrow: '↗', action: `併入 ${road}`, lanePattern: [0, 0, 1, 1], isTurn: true, isRamp: true };
+  return { arrow: '↑', action: `直行 ${road}`, lanePattern: [0, 1, 1, 0], isTurn: false };
+}
+
+function roundMetersForTurnSpeech(m) {
+  if (m >= 430) return 500;
+  if (m >= 340) return 400;
+  if (m >= 250) return 300;
+  if (m >= 170) return 200;
+  if (m >= 120) return 150;
+  if (m >= 75) return 100;
+  return 50;
+}
+
+function indexActiveRouteSteps(routeObj, fallbackName) {
+  state.routeCumulativeMeters = [];
+  state.routeIndexedSteps = [];
+  state.activeStepIdx = 0;
+  state.announcedTurnStages = {};
+  if (!routeObj || !Array.isArray(routeObj.coords) || routeObj.coords.length < 2) return;
+
+  const coords = routeObj.coords;
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) {
+    cum.push(cum[i - 1] + haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]));
+  }
+  state.routeCumulativeMeters = cum;
+  const totalLen = Math.max(cum[cum.length - 1], routeObj.totalDistance || 0);
+
+  const rawSteps = Array.isArray(routeObj.steps) ? routeObj.steps : [];
+  let cursor = 0;
+  let prevDist = 0;
+  const indexed = [];
+
+  for (let sIdx = 0; sIdx < rawSteps.length; sIdx++) {
+    const s = rawSteps[sIdx];
+    const info = turnSymbolAndText(s, fallbackName);
+    let routeDist = prevDist;
+    if (Array.isArray(s.location) && s.location.length === 2) {
+      let bestI = cursor;
+      let bestD = Infinity;
+      for (let i = cursor; i < coords.length; i++) {
+        const d = haversineMeters(coords[i][0], coords[i][1], s.location[0], s.location[1]);
+        if (d < bestD) {
+          bestD = d;
+          bestI = i;
+          if (d < 8) break;
+        }
+      }
+      cursor = bestI;
+      routeDist = cum[bestI];
+    } else if (sIdx > 0) {
+      routeDist = Math.min(totalLen, prevDist + (rawSteps[sIdx - 1]?.distance || 150));
+    }
+
+    const approach = Math.max(0, routeDist - prevDist);
+    prevDist = routeDist;
+
+    // Skip trivial 0m depart step when subsequent real turns exist
+    if (sIdx === 0 && (s.type === 'depart' || routeDist < 15) && rawSteps.length > 1) {
+      continue;
+    }
+
+    indexed.push({
+      index: indexed.length,
+      step: s,
+      info,
+      routeDist,
+      approachDist: approach,
+      location: s.location || coords[cursor]
+    });
+  }
+
+  if (!indexed.length || (!indexed[indexed.length - 1].info.isArrive && totalLen - indexed[indexed.length - 1].routeDist > 40)) {
+    const lastDist = indexed.length ? indexed[indexed.length - 1].routeDist : 0;
+    indexed.push({
+      index: indexed.length,
+      step: { name: fallbackName, type: 'arrive', modifier: 'straight', distance: 0 },
+      info: turnSymbolAndText({ type: 'arrive', name: fallbackName }, fallbackName),
+      routeDist: totalLen,
+      approachDist: Math.max(0, totalLen - lastDist),
+      location: coords[coords.length - 1]
+    });
+  }
+
+  state.routeIndexedSteps = indexed;
+}
+
+function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
+  if (!state.voiceEnabled || !curNode) return;
+  const spoken = (state.announcedTurnStages[curNode.index] = state.announcedTurnStages[curNode.index] || {});
+
+  if (curNode.info.isArrive) {
+    if (distToTurn <= 160 && distToTurn >= 50 && !spoken.arrive150) {
+      spoken.arrive150 = true;
+      const d = roundMetersForTurnSpeech(distToTurn);
+      const msg = `前方 ${d} 公尺即將${curNode.info.action}。`;
+      logEvent('TurnPreAlert', `[150m 抵達預報] ${msg}`);
+      speakZH(msg);
+    }
+    return;
+  }
+
+  if (!curNode.info.isTurn) return;
+
+  // Stage 3: Imminent (~50m) + chain immediate next turn if <= 160m away
+  if (distToTurn <= 68 && distToTurn >= 8) {
+    if (!spoken.now50) {
+      spoken.far500 = true;
+      spoken.mid200 = true;
+      spoken.now50 = true;
+      let msg = `即將${curNode.info.action}`;
+      if (nextNode && !nextNode.info.isArrive && nextNode.info.isTurn && nextNode.routeDist - curNode.routeDist <= 160) {
+        msg += `，轉彎後隨即${nextNode.info.action}`;
+      }
+      msg += '。';
+      logEvent('TurnPreAlert', `[50m 臨近轉彎] ${msg}`);
+      speakZH(msg);
+    }
+    return;
+  }
+
+  // Stage 2: Lane Prep (~200m)
+  if (distToTurn <= 220 && distToTurn > 68) {
+    if (!spoken.mid200) {
+      spoken.far500 = true;
+      spoken.mid200 = true;
+      const d = roundMetersForTurnSpeech(distToTurn);
+      const msg = `前方 ${d} 公尺，${curNode.info.action}。`;
+      logEvent('TurnPreAlert', `[200m 變道預報] ${msg}`);
+      speakZH(msg);
+    }
+    return;
+  }
+
+  // Stage 1: Early Warning (~500m)
+  if (distToTurn <= 530 && distToTurn > 260) {
+    const shouldFar = curNode.approachDist >= 340 || state.speedKmh >= 48 || curNode.info.isRamp;
+    if (shouldFar && !spoken.far500) {
+      spoken.far500 = true;
+      const d = roundMetersForTurnSpeech(distToTurn);
+      const msg = `前方 ${d} 公尺，請準備${curNode.info.action}。`;
+      logEvent('TurnPreAlert', `[500m 提前預報] ${msg}`);
+      speakZH(msg);
+    }
+  }
 }
 
 function renderAmapLanes(pattern) {
@@ -1284,6 +1441,7 @@ function startNavigation(poi) {
   stage.classList.add('nav-active', 'amap-3d');
 
   if (state.activeRoute) {
+    indexActiveRouteSteps(state.activeRoute, poi.name);
     drawAmapTrafficRoute(state.activeRoute, false);
     if (state.activeRoute.coords.length >= 2) {
       const [p0, p1] = state.activeRoute.coords;
@@ -1297,15 +1455,24 @@ function startNavigation(poi) {
     bearing: state.vehicle.heading,
     duration: 700
   });
-  updateNavigationHUD();
-  logEvent('CPNavigationSession', `Waterdrop 3D Navigation started -> ${poi.name}`);
+  updateNavigationHUD(false);
+  logEvent('CPNavigationSession', `Bluebird 3D Navigation started -> ${poi.name} (${state.routeIndexedSteps.length} turn nodes)`);
   const mins = Math.max(1, Math.round((state.activeRoute?.totalDuration || 240) / 60));
-  speakZH(`青鳥地圖開始 3D 導航，前往${poi.name}，全程約 ${mins} 分鐘，請依車道導引行駛。`);
+  let intro = `青鳥地圖開始 3D 導航，前往${poi.name}，全程約 ${mins} 分鐘。`;
+  const firstNode = state.routeIndexedSteps[0];
+  if (firstNode && firstNode.info.isTurn && firstNode.routeDist >= 40 && firstNode.routeDist <= 800) {
+    intro += `前方 ${roundMetersForTurnSpeech(firstNode.routeDist)} 公尺，${firstNode.info.action}。`;
+  }
+  speakZH(intro);
 }
 
 function stopNavigation() {
   state.navDestination = null;
   state.activeRoute = null;
+  state.routeIndexedSteps = [];
+  state.routeCumulativeMeters = [];
+  state.activeStepIdx = 0;
+  state.announcedTurnStages = {};
   state.overviewMode = false;
   clearRouteLayers();
   document.getElementById('maneuverCard').classList.add('hidden');
@@ -1314,7 +1481,7 @@ function stopNavigation() {
   const stage = document.getElementById('mapStage');
   stage.classList.remove('nav-active', 'amap-3d');
   map.easeTo({ pitch: state.is3DEnabled ? 55 : 0, zoom: 15.4, duration: 500 });
-  updateNavigationHUD();
+  updateNavigationHUD(false);
   logEvent('CPNavigationSession', 'cancelTrip()');
 }
 
@@ -1344,7 +1511,7 @@ function toggleOverviewMode() {
   }
 }
 
-function updateNavigationHUD() {
+function updateNavigationHUD(allowTurnSpeech = true) {
   const dashRouteName = document.getElementById('dashRouteName');
   const dashRouteSub = document.getElementById('dashRouteSub');
   const dashState = document.getElementById('dashDriveState');
@@ -1356,26 +1523,54 @@ function updateNavigationHUD() {
     return;
   }
 
+  const coords = state.activeRoute?.coords || [];
+  const cum = state.routeCumulativeMeters || [];
   const directDist = haversineMeters(state.vehicle.lat, state.vehicle.lon, state.navDestination.lat, state.navDestination.lon);
-  const totalDist = Math.max(directDist, state.activeRoute?.totalDistance || directDist);
-  const ratio =
-    state.activeRoute && state.simRunning
-      ? Math.max(0.02, 1 - state.simProgress / Math.max(1, state.activeRoute.coords.length - 1))
-      : Math.min(1, directDist / Math.max(1, totalDist));
-  const remDist = Math.round(totalDist * ratio);
+  const polyTotal = cum.length ? cum[cum.length - 1] : 0;
+  const totalDist = Math.max(1, polyTotal || state.activeRoute?.totalDistance || directDist);
+
+  let traveledMeters = 0;
+  if (coords.length >= 2 && cum.length === coords.length && state.simRunning) {
+    const segIdx = Math.min(coords.length - 2, Math.max(0, Math.floor(state.simProgress)));
+    const segT = Math.max(0, Math.min(1, state.simProgress - segIdx));
+    traveledMeters = cum[segIdx] + (cum[segIdx + 1] - cum[segIdx]) * segT;
+  } else if (coords.length >= 2 && cum.length === coords.length) {
+    let bestI = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < coords.length; i++) {
+      const d = haversineMeters(state.vehicle.lat, state.vehicle.lon, coords[i][0], coords[i][1]);
+      if (d < bestD) {
+        bestD = d;
+        bestI = i;
+      }
+    }
+    traveledMeters = cum[bestI];
+  } else {
+    traveledMeters = Math.max(0, totalDist - directDist);
+  }
+
+  const remDist = Math.max(0, Math.round(totalDist - traveledMeters));
+  const progressFrac = Math.max(0, Math.min(1, traveledMeters / totalDist));
   const mins = Math.max(1, Math.round(remDist / Math.max(320, (Math.max(state.speedKmh, 28) * 1000) / 60)));
   const etaDate = new Date(Date.now() + mins * 60000);
   const etaStr = etaDate.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-  const steps = state.activeRoute?.steps || [];
-  const progressFrac = 1 - ratio;
-  const stepIdx = steps.length > 0 ? Math.min(steps.length - 1, Math.floor(progressFrac * steps.length)) : 0;
-  const curStep = steps[stepIdx];
-  const nextStep = steps[stepIdx + 1];
+  // Advance geometric turn node index as vehicle passes each maneuver intersection
+  const indexed = state.routeIndexedSteps || [];
+  while (state.activeStepIdx < indexed.length - 1) {
+    const node = indexed[state.activeStepIdx];
+    if (node.routeDist - traveledMeters < -12) {
+      state.activeStepIdx += 1;
+    } else {
+      break;
+    }
+  }
 
-  const primary = turnSymbolAndText(curStep, state.navDestination.name);
-  const secondary = nextStep ? turnSymbolAndText(nextStep, state.navDestination.name) : null;
-  const stepDist = curStep?.distance ? Math.max(30, Math.min(remDist, curStep.distance)) : remDist;
+  const curNode = indexed[state.activeStepIdx];
+  const nextNode = indexed[state.activeStepIdx + 1];
+  const primary = curNode ? curNode.info : turnSymbolAndText(null, state.navDestination.name);
+  const secondary = nextNode ? nextNode.info : null;
+  const stepDist = curNode ? Math.max(10, Math.round(curNode.routeDist - traveledMeters)) : remDist;
 
   document.getElementById('maneuverArrow').textContent = primary.arrow;
   document.getElementById('maneuverDist').textContent = formatDistance(stepDist);
@@ -1385,13 +1580,17 @@ function updateNavigationHUD() {
     : `隨後 🏁 抵達 ${state.navDestination.name}`;
   renderAmapLanes(primary.lanePattern);
 
+  if (allowTurnSpeech && curNode) {
+    evaluateWebTurnPreAnnouncement(curNode, nextNode, stepDist);
+  }
+
   document.getElementById('amapRemTime').textContent = `${mins} 分鐘`;
   document.getElementById('amapRemDist').textContent = formatDistance(remDist);
   document.getElementById('amapEtaClock').textContent = `預計 ${etaStr} 抵達`;
 
   const dot = document.getElementById('lightbarCarDot');
   if (dot) {
-    const px = 4 + Math.min(1, Math.max(0, progressFrac)) * 136;
+    const px = 4 + progressFrac * 136;
     dot.style.bottom = `${Math.round(px)}px`;
   }
 
@@ -1512,7 +1711,11 @@ function stepSimulation() {
   const segs = activePts.length - 1;
   const stepSize = activePts === DEMO_WAYPOINTS ? 0.055 : Math.max(0.18, segs / 45);
   state.simProgress += stepSize;
-  if (state.simProgress >= segs) state.simProgress = 0;
+  if (state.simProgress >= segs) {
+    state.simProgress = 0;
+    state.activeStepIdx = 0;
+    state.announcedTurnStages = {};
+  }
 
   const idx = Math.min(Math.floor(state.simProgress), segs - 1);
   const t = state.simProgress - idx;

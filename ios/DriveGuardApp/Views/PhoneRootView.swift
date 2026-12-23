@@ -603,9 +603,18 @@ struct PhoneRootView: View {
     }
 
     private func amapLaneIndicators(for instruction: String) -> some View {
-        let isLeft = instruction.contains("左")
-        let isRight = instruction.contains("右")
-        let activeFlags: [Bool] = isLeft ? [true, true, false, false] : (isRight ? [false, false, true, true] : [false, true, true, false])
+        let dir = TurnDirectionKind.infer(from: instruction)
+        let activeFlags: [Bool]
+        switch dir {
+        case .uTurn:
+            activeFlags = [true, false, false, false]
+        case .left, .slightLeft:
+            activeFlags = [true, true, false, false]
+        case .right, .slightRight, .ramp:
+            activeFlags = [false, false, true, true]
+        default:
+            activeFlags = [false, true, true, false]
+        }
         let icons = ["arrow.turn.up.left", "arrow.up", "arrow.up", "arrow.turn.up.right"]
 
         return HStack(spacing: 4) {
@@ -1023,10 +1032,7 @@ struct PhoneRootView: View {
     }
 
     private func inferTurnSymbol(from instruction: String) -> String {
-        if instruction.contains("左") { return "arrow.turn.up.left" }
-        if instruction.contains("右") { return "arrow.turn.up.right" }
-        if instruction.contains("抵達") { return "flag.checkered" }
-        return "arrow.up"
+        TurnDirectionKind.infer(from: instruction).sfSymbolName
     }
 
     private func markerColor(for category: POICategory) -> Color {

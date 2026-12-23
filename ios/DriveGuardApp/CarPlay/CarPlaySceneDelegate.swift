@@ -132,6 +132,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             self?.mapViewController?.displayRoute(route)
         }
 
+        RouteManager.shared.onActiveStepChanged = { [weak self] currentStep, nextStep, distanceToTurn in
+            self?.applyActiveManeuver(currentStep: currentStep, nextStep: nextStep, distanceToTurn: distanceToTurn)
+        }
+
         RouteManager.shared.onFasterRouteSuggested = { [weak self] suggestion in
             guard let self, let mapTemplate = self.rootMapTemplate else { return }
             let switchAction = CPAlertAction(title: "切換路線", style: .default) { _ in
@@ -256,12 +260,88 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             return
         }
 
-        let estimates = RouteManager.shared.makeTravelEstimates(
+        let stepDist = max(10, AppState.shared.currentStepDistanceMeters)
+        let speedMps = max(8.0, Double(max(AppState.shared.currentSpeedKmh, 30)) / 3.6)
+        let stepEstimates = RouteManager.shared.makeTravelEstimates(
+            distanceMeters: stepDist,
+            timeRemaining: max(10, stepDist / speedMps)
+        )
+        session.updateEstimates(stepEstimates, for: maneuver)
+
+        let tripEstimates = RouteManager.shared.makeTravelEstimates(
             distanceMeters: AppState.shared.remainingDistanceMeters,
             timeRemaining: AppState.shared.remainingTimeSeconds
         )
-        session.updateEstimates(estimates, for: maneuver)
-        rootMapTemplate?.updateEstimates(estimates, for: trip)
+        rootMapTemplate?.updateEstimates(tripEstimates, for: trip)
+    }
+
+    private func applyActiveManeuver(
+        currentStep: IndexedRouteStep,
+        nextStep: IndexedRouteStep?,
+        distanceToTurn: CLLocationDistance
+    ) {
+        guard let session = navigationSession else { return }
+
+        let primaryManeuver = CPManeuver()
+        primaryManeuver.instructionVariants = [
+            currentStep.instruction,
+            "前方 \(Int(max(10, distanceToTurn).rounded())) 公尺"
+        ]
+        primaryManeuver.initialTravelEstimates = RouteManager.shared.makeTravelEstimates(
+            distanceMeters: max(10, distanceToTurn),
+            timeRemaining: max(15, distanceToTurn / 10.0)
+        )
+        primaryManeuver.symbolImage = CarPlayTemplateBuilder.symbolImage(currentStep.direction.sfSymbolName, tint: .white)
+        self.activeManeuver = primaryManeuver
+
+        var upcoming: [CPManeuver] = [primaryManeuver]
+        if let next = nextStep {
+            let secondary = CPManeuver()
+            secondary.instructionVariants = ["隨後 \(next.instruction)", next.instruction]
+            secondary.initialTravelEstimates = RouteManager.shared.makeTravelEstimates(
+                distanceMeters: max(20, next.approachDistanceMeters),
+                timeRemaining: max(20, next.approachDistanceMeters / 10.0)
+            )
+            secondary.symbolImage = CarPlayTemplateBuilder.symbolImage(next.direction.sfSymbolName, tint: .white)
+            upcoming.append(secondary)
+        }
+
+        if #available(iOS 18.0, *) {
+            let guidance = makeDynamicLaneGuidance(for: currentStep.direction)
+            session.add([guidance])
+            session.currentLaneGuidance = guidance
+        }
+
+        session.upcomingManeuvers = upcoming
+    }
+
+    @available(iOS 18.0, *)
+    private func makeDynamicLaneGuidance(for direction: TurnDirectionKind) -> CPLaneGuidance {
+        let isLeft = (direction == .left || direction == .slightLeft || direction == .uTurn)
+        let isRight = (direction == .right || direction == .slightRight || direction == .ramp)
+
+        let leftLane = isLeft
+            ? CPLane(angles: [Measurement(value: -90, unit: .degrees)], highlightedAngle: Measurement(value: -90, unit: .degrees), isPreferred: true)
+            : CPLane(angles: [Measurement(value: -90, unit: .degrees)])
+
+        let midLane = (!isLeft && !isRight)
+            ? CPLane(angles: [Measurement(value: 0, unit: .degrees)], highlightedAngle: Measurement(value: 0, unit: .degrees), isPreferred: true)
+            : CPLane(angles: [Measurement(value: 0, unit: .degrees)])
+
+        let rightLane = isRight
+            ? CPLane(angles: [Measurement(value: 0, unit: .degrees), Measurement(value: 90, unit: .degrees)], highlightedAngle: Measurement(value: 90, unit: .degrees), isPreferred: true)
+            : CPLane(angles: [Measurement(value: 90, unit: .degrees)])
+
+        let guidance = CPLaneGuidance()
+        guidance.lanes = [leftLane, midLane, rightLane]
+        if isLeft {
+            guidance.instructionVariants = ["靠左側車道行駛", "靠左"]
+        } else if isRight {
+            guidance.instructionVariants = ["靠右側車道行駛", "靠右"]
+        } else {
+            guidance.instructionVariants = ["沿中間車道直行", "直行"]
+        }
+        return guidance
     }
 }
 
@@ -293,53 +373,42 @@ extension CarPlaySceneDelegate: CPMapTemplateDelegate {
             timeRemaining: route.expectedTravelTime
         )
 
-        // Amap-style Primary Maneuver + Secondary Next-Turn Preview
-        let meaningfulSteps = route.steps.filter { !$0.instructions.isEmpty }
-        let primaryStep = meaningfulSteps.first
-        let secondaryStep = meaningfulSteps.dropFirst().first
+        // Amap-style Primary Maneuver + Secondary Next-Turn Preview synced with RouteManager
+        let primaryText = AppState.shared.nextStepInstruction.isEmpty
+            ? "前往 \(destination.name)"
+            : AppState.shared.nextStepInstruction
+        let primaryDir = TurnDirectionKind.infer(from: primaryText)
+        let primaryDist = max(10, AppState.shared.currentStepDistanceMeters > 0 ? AppState.shared.currentStepDistanceMeters : route.distance)
 
         let primaryManeuver = CPManeuver()
         primaryManeuver.instructionVariants = [
-            primaryStep?.instructions ?? AppState.shared.nextStepInstruction,
+            primaryText,
             "前往 \(destination.name)"
         ]
         primaryManeuver.initialTravelEstimates = RouteManager.shared.makeTravelEstimates(
-            distanceMeters: primaryStep?.distance ?? route.distance,
-            timeRemaining: route.expectedTravelTime
+            distanceMeters: primaryDist,
+            timeRemaining: max(15, primaryDist / 10.0)
         )
-        primaryManeuver.symbolImage = CarPlayTemplateBuilder.symbolImage("arrow.turn.up.right", tint: .white)
+        primaryManeuver.symbolImage = CarPlayTemplateBuilder.symbolImage(primaryDir.sfSymbolName, tint: .white)
         self.activeManeuver = primaryManeuver
 
         var upcoming: [CPManeuver] = [primaryManeuver]
-        if let nextStep = secondaryStep {
+        let secondaryText = AppState.shared.secondaryStepInstruction
+        if !secondaryText.isEmpty {
+            let secDir = TurnDirectionKind.infer(from: secondaryText)
             let secondary = CPManeuver()
-            secondary.instructionVariants = ["隨後 \(nextStep.instructions)", nextStep.instructions]
+            secondary.instructionVariants = [secondaryText]
             secondary.initialTravelEstimates = RouteManager.shared.makeTravelEstimates(
-                distanceMeters: nextStep.distance,
+                distanceMeters: max(30, route.distance * 0.25),
                 timeRemaining: max(30, route.expectedTravelTime * 0.5)
             )
-            secondary.symbolImage = CarPlayTemplateBuilder.symbolImage("arrow.up.right", tint: .white)
+            secondary.symbolImage = CarPlayTemplateBuilder.symbolImage(secDir.sfSymbolName, tint: .white)
             upcoming.append(secondary)
         }
 
         // Native CarPlay Lane Guidance (iOS 18.0+, feeds supported HUD / Instrument Cluster)
         if #available(iOS 18.0, *) {
-            let leftLane = CPLane(
-                angles: [Measurement(value: -90, unit: .degrees)]
-            )
-            let midLane = CPLane(
-                angles: [Measurement(value: 0, unit: .degrees)],
-                highlightedAngle: Measurement(value: 0, unit: .degrees),
-                isPreferred: true
-            )
-            let rightLane = CPLane(
-                angles: [Measurement(value: 0, unit: .degrees), Measurement(value: 90, unit: .degrees)],
-                highlightedAngle: Measurement(value: 90, unit: .degrees),
-                isPreferred: true
-            )
-            let guidance = CPLaneGuidance()
-            guidance.lanes = [leftLane, midLane, rightLane]
-            guidance.instructionVariants = ["靠右側車道行駛", "靠右"]
+            let guidance = makeDynamicLaneGuidance(for: primaryDir)
             session.add([guidance])
             session.currentLaneGuidance = guidance
         }
