@@ -2,6 +2,7 @@ import CarPlay
 import CoreLocation
 import Foundation
 import MapKit
+import UIKit
 
 /// Normalized turn maneuver classification for dynamic icons, CarPlay CPLaneGuidance, and TTS.
 enum TurnDirectionKind: Equatable {
@@ -178,6 +179,7 @@ final class RouteManager {
         state.selectedDestination = destination
         state.activeRoute = route
         state.isNavigating = true
+        UIApplication.shared.isIdleTimerDisabled = true
         state.isRerouting = false
         state.fasterRouteSuggestion = nil
         state.remainingDistanceMeters = route.distance
@@ -240,12 +242,16 @@ final class RouteManager {
     }
 
     func stopNavigation() {
-        stopNavigationWithoutStoppingArrivalSpeech()
+        stopNavigationWithoutStoppingArrivalSpeech(preserveSpeech: false)
         SpeedAlertEngine.shared.stopSpeaking()
     }
 
-    private func stopNavigationWithoutStoppingArrivalSpeech() {
+    private func stopNavigationWithoutStoppingArrivalSpeech(preserveSpeech: Bool = true) {
         let state = AppState.shared
+        if state.isSimulatingDrive {
+            LocationManager.shared.stopSimulatedDrive(preserveSpeech: preserveSpeech)
+        }
+        UIApplication.shared.isIdleTimerDisabled = false
         state.isNavigating = false
         state.isRerouting = false
         state.fasterRouteSuggestion = nil

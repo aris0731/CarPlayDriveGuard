@@ -502,6 +502,22 @@ struct PhoneRootView: View {
 
     // MARK: - Full-Screen Amap (高德地圖) 3D Navigation Mode
 
+    private func exitNavigationCompletely() {
+        isOverviewMode = false
+        previewPOI = nil
+        previewRoute = nil
+        LocationManager.shared.stopSimulatedDrive(preserveSpeech: false)
+        RouteManager.shared.stopNavigation()
+        SpeedAlertEngine.shared.stopSpeaking()
+        cameraPosition = .region(
+            MKCoordinateRegion(
+                center: state.currentLocation.coordinate,
+                latitudinalMeters: 2200,
+                longitudinalMeters: 2200
+            )
+        )
+    }
+
     private var amapFullScreenNavigationView: some View {
         ZStack {
             Map(position: $cameraPosition) {
@@ -542,7 +558,47 @@ struct PhoneRootView: View {
                     .padding(.vertical, 8)
                     .background(Color.blue.opacity(0.92), in: Capsule())
                 }
-                Spacer()
+
+                // Middle row holds right-side telemetry so it NEVER overlaps top card or bottom exit buttons
+                HStack(alignment: .center) {
+                    Spacer()
+                    VStack(spacing: 10) {
+                        Button {
+                            state.guidanceVerbosityMode = state.guidanceVerbosityMode.nextCycledMode
+                        } label: {
+                            VStack(spacing: 2) {
+                                Image(systemName: state.guidanceVerbosityMode.systemSymbolName)
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundStyle(
+                                        state.guidanceVerbosityMode == .muted
+                                            ? Color.red
+                                            : (state.guidanceVerbosityMode == .alertsOnly ? Color.yellow : Color.green)
+                                    )
+                                Text(state.guidanceVerbosityMode.shortTitle)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                            .frame(width: 48, height: 46)
+                            .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 12))
+                        }
+
+                        amapTrafficLightbar
+
+                        VStack(spacing: 2) {
+                            Text("\(state.currentSpeedKmh)")
+                                .font(.system(size: 24, weight: .black, design: .rounded))
+                                .foregroundStyle(state.activeAlert?.isOverspeeding == true ? .red : .white)
+                            Text("km/h")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                .frame(maxHeight: .infinity)
+
                 if let suggestion = state.fasterRouteSuggestion {
                     fasterRouteSuggestionBanner(suggestion)
                 }
@@ -554,46 +610,6 @@ struct PhoneRootView: View {
             .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 12)
-
-            // Right-side Amap Vertical Traffic Lightbar (路況光柱條) + Quick Audio Mode + Speedometer
-            HStack {
-                Spacer()
-                VStack(spacing: 10) {
-                    // 1-Tap Mainstream Audio Mode Toggle (Detailed -> Alerts Only -> Muted)
-                    Button {
-                        state.guidanceVerbosityMode = state.guidanceVerbosityMode.nextCycledMode
-                    } label: {
-                        VStack(spacing: 2) {
-                            Image(systemName: state.guidanceVerbosityMode.systemSymbolName)
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(
-                                    state.guidanceVerbosityMode == .muted
-                                        ? Color.red
-                                        : (state.guidanceVerbosityMode == .alertsOnly ? Color.yellow : Color.green)
-                                )
-                            Text(state.guidanceVerbosityMode.shortTitle)
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                        }
-                        .frame(width: 48, height: 46)
-                        .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 12))
-                    }
-
-                    amapTrafficLightbar
-                    VStack(spacing: 2) {
-                        Text("\(state.currentSpeedKmh)")
-                            .font(.system(size: 26, weight: .black, design: .rounded))
-                            .foregroundStyle(state.activeAlert?.isOverspeeding == true ? .red : .white)
-                        Text("km/h")
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.75))
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 12))
-                }
-                .padding(.trailing, 10)
-            }
         }
     }
 
@@ -604,7 +620,7 @@ struct PhoneRootView: View {
             : "\(max(20, Int(state.currentStepDistanceMeters.rounded()))) 公尺"
 
         return VStack(spacing: 0) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Image(systemName: turnIcon)
                     .font(.system(size: 30, weight: .bold))
                     .foregroundStyle(.white)
@@ -620,7 +636,19 @@ struct PhoneRootView: View {
                         .foregroundStyle(.white.opacity(0.95))
                         .lineLimit(2)
                 }
-                Spacer()
+                Spacer(minLength: 4)
+
+                // Always-reachable top-right Exit Navigation button
+                Button {
+                    exitNavigationCompletely()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Color.red.opacity(0.88), in: Circle())
+                }
+                .accessibilityLabel("結束導航")
             }
             .padding(14)
             .background(
@@ -783,61 +811,78 @@ struct PhoneRootView: View {
         let eta = Date().addingTimeInterval(max(60, state.remainingTimeSeconds))
         let etaText = eta.formatted(date: .omitted, time: .shortened)
 
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("\(mins) 分鐘")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(Color(red: 0.25, green: 0.92, blue: 0.55))
-                    Text("· \(remDist)")
-                        .font(.subheadline)
-                        .foregroundStyle(.white)
-                }
-                Text("預計 \(etaText) 抵達 · \(state.selectedDestination?.name ?? "")")
-                    .font(.caption2)
+        return VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Text("\(mins) 分鐘")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(Color(red: 0.25, green: 0.92, blue: 0.55))
+                Text("· \(remDist)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("預計 \(etaText) 抵達")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+
+            if let destName = state.selectedDestination?.name, !destName.isEmpty {
+                Text(destName)
+                    .font(.caption)
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Spacer()
-
-            Button(state.isSimulatingDrive ? "停模擬" : "模擬") {
-                LocationManager.shared.toggleSimulatedDrive()
-            }
-            .buttonStyle(.bordered)
-            .tint(.cyan)
-            .controlSize(.small)
-
-            Button(isOverviewMode ? "3D" : "全覽") {
-                isOverviewMode.toggle()
-                if isOverviewMode, let rect = state.activeRoute?.polyline.boundingMapRect {
-                    cameraPosition = .rect(rect)
-                } else {
-                    cameraPosition = .camera(
-                        MapCamera(
-                            centerCoordinate: state.currentLocation.coordinate,
-                            distance: 420,
-                            heading: state.currentHeading,
-                            pitch: 62
-                        )
-                    )
+            HStack(spacing: 10) {
+                Button {
+                    LocationManager.shared.toggleSimulatedDrive()
+                } label: {
+                    Label(state.isSimulatingDrive ? "停止模擬" : "模擬行駛", systemImage: state.isSimulatingDrive ? "stop.fill" : "play.fill")
+                        .font(.subheadline.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
                 }
-            }
-            .buttonStyle(.bordered)
-            .tint(.white)
-            .controlSize(.small)
+                .buttonStyle(.borderedProminent)
+                .tint(state.isSimulatingDrive ? .orange : .cyan)
 
-            Button("結束") {
-                LocationManager.shared.stopSimulatedDrive()
-                RouteManager.shared.stopNavigation()
+                Button {
+                    isOverviewMode.toggle()
+                    if isOverviewMode, let rect = state.activeRoute?.polyline.boundingMapRect {
+                        cameraPosition = .rect(rect)
+                    } else {
+                        cameraPosition = .camera(
+                            MapCamera(
+                                centerCoordinate: state.currentLocation.coordinate,
+                                distance: 420,
+                                heading: state.currentHeading,
+                                pitch: 62
+                            )
+                        )
+                    }
+                } label: {
+                    Label(isOverviewMode ? "3D跟車" : "全覽", systemImage: isOverviewMode ? "location.north.fill" : "map.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+
+                Button {
+                    exitNavigationCompletely()
+                } label: {
+                    Label("結束導航", systemImage: "xmark.circle.fill")
+                        .font(.subheadline.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.small)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(Color(red: 0.08, green: 0.10, blue: 0.15).opacity(0.95), in: RoundedRectangle(cornerRadius: 18))
+        .background(Color(red: 0.08, green: 0.10, blue: 0.15).opacity(0.96), in: RoundedRectangle(cornerRadius: 18))
         .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
     }
 

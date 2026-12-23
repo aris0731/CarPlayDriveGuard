@@ -57,11 +57,16 @@ final class LocationManager: NSObject, ObservableObject {
         }
     }
 
-    func stopSimulatedDrive() {
+    func stopSimulatedDrive(preserveSpeech: Bool = false) {
         simTimer?.invalidate()
         simTimer = nil
+        simProgress = 0
+        activeSimWaypoints = []
         AppState.shared.isSimulatingDrive = false
-        SpeedAlertEngine.shared.stopSpeaking()
+        if !preserveSpeech {
+            SpeedAlertEngine.shared.stopSpeaking()
+        }
+        clManager.requestLocation()
     }
 
     func toggleSimulatedDrive() {
@@ -94,6 +99,8 @@ final class LocationManager: NSObject, ObservableObject {
     }
 
     private func advanceSimulationStep() {
+        guard AppState.shared.isSimulatingDrive else { return }
+
         // Refresh waypoints if navigation started after sim began
         if AppState.shared.isNavigating, activeSimWaypoints.count == demoWaypoints.count,
            let routePts = extractActiveRouteWaypoints() {

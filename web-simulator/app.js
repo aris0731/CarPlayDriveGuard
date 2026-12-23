@@ -1770,7 +1770,27 @@ function startNavigation(poi) {
   speakZH(pack.startNav(poi.name, mins, firstSuffix), null, false, 'turn', false);
 }
 
+function stopSimDriveOnly() {
+  if (state.simTimer) {
+    clearInterval(state.simTimer);
+    state.simTimer = null;
+  }
+  state.simRunning = false;
+  state.simProgress = 0;
+  const btn = document.getElementById('btnToggleSim');
+  const scBtn = document.getElementById('scSimDrive');
+  if (btn) {
+    btn.textContent = '模擬行駛';
+    btn.classList.remove('running');
+  }
+  if (scBtn) {
+    scBtn.textContent = '▶ 啟動 3D 模擬行駛';
+  }
+}
+
 function stopNavigation() {
+  stopAllSpeech();
+  stopSimDriveOnly();
   state.navDestination = null;
   state.activeRoute = null;
   state.routeIndexedSteps = [];
@@ -1786,7 +1806,7 @@ function stopNavigation() {
   stage.classList.remove('nav-active', 'amap-3d');
   map.easeTo({ pitch: state.is3DEnabled ? 55 : 0, zoom: 15.4, duration: 500 });
   updateNavigationHUD(false);
-  logEvent('CPNavigationSession', 'cancelTrip()');
+  logEvent('CPNavigationSession', 'cancelTrip() + stopped simulated drive');
 }
 
 function toggleOverviewMode() {
@@ -1988,19 +2008,20 @@ function showNavigationAlert(poi, distanceMeters, isOverspeeding, forceSpeak = f
 // MARK: - 3D Simulated Drive Loop (Heading-Up Smooth Camera)
 
 function toggleSimDrive() {
-  state.simRunning = !state.simRunning;
-  const btn = document.getElementById('btnToggleSim');
-  const scBtn = document.getElementById('scSimDrive');
-  btn.textContent = state.simRunning ? '停止模擬' : '模擬行駛';
-  btn.classList.toggle('running', state.simRunning);
-  scBtn.textContent = state.simRunning ? '⏹ 停止 3D 模擬行駛' : '▶ 啟動 3D 模擬行駛';
-
   if (state.simRunning) {
+    stopSimDriveOnly();
+    stopAllSpeech();
+    logEvent('LocationManager', 'stopSimulatedDrive()');
+  } else {
+    if (state.simTimer) clearInterval(state.simTimer);
+    state.simRunning = true;
+    const btn = document.getElementById('btnToggleSim');
+    const scBtn = document.getElementById('scSimDrive');
+    btn.textContent = '停止模擬';
+    btn.classList.add('running');
+    scBtn.textContent = '⏹ 停止 3D 模擬行駛';
     logEvent('LocationManager', 'Started 3D heading-up simulated drive');
     state.simTimer = setInterval(stepSimulation, 600);
-  } else {
-    clearInterval(state.simTimer);
-    logEvent('LocationManager', 'stopSimulatedDrive()');
   }
   refreshTelemetry();
 }
@@ -2014,6 +2035,12 @@ function stepSimulation() {
   const stepSize = activePts === DEMO_WAYPOINTS ? 0.055 : Math.max(0.18, segs / 45);
   state.simProgress += stepSize;
   if (state.simProgress >= segs) {
+    if (state.navDestination) {
+      const arrivedName = state.navDestination.name;
+      stopNavigation();
+      speakZH(`已抵達目的地${arrivedName}，導航結束。`, null, false, 'road_alert', false);
+      return;
+    }
     state.simProgress = 0;
     state.activeStepIdx = 0;
     state.announcedTurnStages = {};
