@@ -71,7 +71,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             self?.presentSearchTemplate()
         }
 
-        let voiceButton = CPBarButton(title: "語音包") { [weak self] _ in
+        let voiceTitle: String
+        switch AppState.shared.guidanceVerbosityMode {
+        case .detailed: voiceTitle = "🔊 聲音"
+        case .alertsOnly: voiceTitle = "🔔 僅警示"
+        case .muted: voiceTitle = "🔇 靜音"
+        }
+        let voiceButton = CPBarButton(title: voiceTitle) { [weak self] _ in
             self?.presentVoicePackList()
         }
 
@@ -205,12 +211,43 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func presentVoicePackList() {
-        let list = CarPlayTemplateBuilder.makeVoicePackListTemplate { [weak self] pack in
-            AppState.shared.voicePackStyle = pack
-            AppState.shared.voiceAlertsEnabled = true
-            SpeedAlertEngine.shared.previewVoicePack(pack)
-            self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
-        }
+        let list = CarPlayTemplateBuilder.makeVoicePackListTemplate(
+            onSelectVerbosity: { [weak self] mode in
+                AppState.shared.guidanceVerbosityMode = mode
+                if let template = self?.rootMapTemplate {
+                    self?.configureMapTemplateButtons(template)
+                }
+                if mode != .muted {
+                    SpeedAlertEngine.shared.speak(
+                        text: "已切換為\(mode == .detailed ? "完整詳細播報" : "僅警示模式")。",
+                        interrupt: true,
+                        category: .systemPreview
+                    )
+                }
+                self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
+            },
+            onSelectOutputRoute: { [weak self] route in
+                AppState.shared.audioOutputRouteMode = route
+                SpeedAlertEngine.shared.applyCurrentAudioSessionConfiguration()
+                SpeedAlertEngine.shared.speak(
+                    text: "音訊已切換為\(route.shortTitle)。",
+                    interrupt: true,
+                    category: .systemPreview
+                )
+                self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
+            },
+            onSelectPack: { [weak self] pack in
+                AppState.shared.voicePackStyle = pack
+                if AppState.shared.guidanceVerbosityMode == .muted {
+                    AppState.shared.guidanceVerbosityMode = .detailed
+                }
+                if let template = self?.rootMapTemplate {
+                    self?.configureMapTemplateButtons(template)
+                }
+                SpeedAlertEngine.shared.previewVoicePack(pack)
+                self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
+            }
+        )
         interfaceController?.pushTemplate(list, animated: true, completion: nil)
     }
 

@@ -210,7 +210,7 @@ final class RouteManager {
                 minutes: mins,
                 firstTurnSuffix: firstSuffix
             )
-            SpeedAlertEngine.shared.speak(text: startSpeech, interrupt: true)
+            SpeedAlertEngine.shared.speak(text: startSpeech, interrupt: true, category: .turnGuidance)
         }
     }
 
@@ -575,7 +575,11 @@ final class RouteManager {
                 announcedStagesByStep[current.index] = spoken
                 let d = roundMetersForSpeech(distanceToTurn)
                 let destName = AppState.shared.selectedDestination?.name ?? spokenAction
-                SpeedAlertEngine.shared.speak(text: pack.arriveSoonScript(meters: d, destination: destName), interrupt: false)
+                SpeedAlertEngine.shared.speak(
+                    text: pack.arriveSoonScript(meters: d, destination: destName),
+                    interrupt: false,
+                    category: .roadAlert
+                )
             }
             return
         }
@@ -594,7 +598,12 @@ final class RouteManager {
                     immediateNext = nil
                 }
                 let msg = pack.turnNowScript(instruction: spokenAction, immediateNext: immediateNext)
-                SpeedAlertEngine.shared.speak(text: msg, interrupt: true)
+                SpeedAlertEngine.shared.speak(
+                    text: msg,
+                    interrupt: true,
+                    category: .turnGuidance,
+                    playChime: AppState.shared.chimeBeforeAlert
+                )
             }
             return
         }
@@ -605,7 +614,11 @@ final class RouteManager {
                 spoken.formUnion([.far500, .mid200])
                 announcedStagesByStep[current.index] = spoken
                 let d = roundMetersForSpeech(distanceToTurn)
-                SpeedAlertEngine.shared.speak(text: pack.turnMidScript(meters: d, instruction: spokenAction), interrupt: false)
+                SpeedAlertEngine.shared.speak(
+                    text: pack.turnMidScript(meters: d, instruction: spokenAction),
+                    interrupt: false,
+                    category: .turnGuidance
+                )
             }
             return
         }
@@ -619,7 +632,11 @@ final class RouteManager {
                 spoken.insert(.far500)
                 announcedStagesByStep[current.index] = spoken
                 let d = roundMetersForSpeech(distanceToTurn)
-                SpeedAlertEngine.shared.speak(text: pack.turnFarScript(meters: d, instruction: spokenAction), interrupt: false)
+                SpeedAlertEngine.shared.speak(
+                    text: pack.turnFarScript(meters: d, instruction: spokenAction),
+                    interrupt: false,
+                    category: .turnGuidance
+                )
             }
         }
     }

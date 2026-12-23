@@ -61,17 +61,51 @@ enum CarPlayTemplateBuilder {
     }
 
     static func makeVoicePackListTemplate(
+        onSelectVerbosity: @escaping (GuidanceVerbosityMode) -> Void,
+        onSelectOutputRoute: @escaping (AudioOutputRouteMode) -> Void,
         onSelectPack: @escaping (VoicePackStyle) -> Void
     ) -> CPListTemplate {
-        let current = AppState.shared.voicePackStyle
-        let items: [CPListItem] = VoicePackStyle.allCases.map { pack in
-            let prefix = (pack == current) ? "✓ " : ""
+        let state = AppState.shared
+
+        let verbosityItems: [CPListItem] = GuidanceVerbosityMode.allCases.map { mode in
+            let active = (mode == state.guidanceVerbosityMode)
             let item = CPListItem(
-                text: "\(prefix)\(pack.displayName)",
+                text: "\(active ? "✓ " : "")\(mode.displayName)",
+                detailText: nil,
+                image: symbolImage(mode.systemSymbolName, tint: active ? .systemGreen : .systemGray)
+            )
+            item.handler = { _, completion in
+                onSelectVerbosity(mode)
+                completion()
+            }
+            return item
+        }
+
+        let routeItems: [CPListItem] = AudioOutputRouteMode.allCases.map { route in
+            let active = (route == state.audioOutputRouteMode)
+            let item = CPListItem(
+                text: "\(active ? "✓ " : "")\(route.shortTitle)",
+                detailText: route.hintDescription,
+                image: symbolImage(
+                    route == .bluetoothHFP ? "phone.wave.2.fill" : (route == .phoneSpeaker ? "iphone.radiowaves.left.and.right" : "car.fill"),
+                    tint: active ? .systemGreen : .systemBlue
+                )
+            )
+            item.handler = { _, completion in
+                onSelectOutputRoute(route)
+                completion()
+            }
+            return item
+        }
+
+        let packItems: [CPListItem] = VoicePackStyle.allCases.map { pack in
+            let active = (pack == state.voicePackStyle)
+            let item = CPListItem(
+                text: "\(active ? "✓ " : "")\(pack.displayName)",
                 detailText: pack.shortDescription,
                 image: symbolImage(
-                    pack == current ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
-                    tint: pack == current ? .systemGreen : .systemCyan
+                    active ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
+                    tint: active ? .systemGreen : .systemCyan
                 )
             )
             item.handler = { _, completion in
@@ -80,8 +114,15 @@ enum CarPlayTemplateBuilder {
             }
             return item
         }
-        let section = CPListSection(items: items, header: "高德風與卡通人物語音模式（點選立即試聽並套用）", sectionIndexTitle: nil)
-        return CPListTemplate(title: "導航語音包", sections: [section])
+
+        return CPListTemplate(
+            title: "聲音模式與語音包",
+            sections: [
+                CPListSection(items: verbosityItems, header: "播報模式（詳細 / 僅警示 / 靜音）", sectionIndexTitle: nil),
+                CPListSection(items: routeItems, header: "車載音訊輸出通道", sectionIndexTitle: nil),
+                CPListSection(items: packItems, header: "導航語音角色包（點選立即試聽並套用）", sectionIndexTitle: nil)
+            ]
+        )
     }
 
     static func makeFavoritesListTemplate(

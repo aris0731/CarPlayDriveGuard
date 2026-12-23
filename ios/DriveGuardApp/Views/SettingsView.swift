@@ -86,8 +86,59 @@ struct SettingsView: View {
                     Toggle("途中每 3 分鐘自動偵測更省時避塞路線", isOn: $state.dynamicTrafficCheckEnabled)
                 }
 
-                Section("導航語音包與測速預警（高德風／卡通人物）") {
-                    Toggle("中文語音播報警示", isOn: $state.voiceAlertsEnabled)
+                Section("導航聲音播放方式（比照 Google / 高德導航）") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("播報模式")
+                            .font(.subheadline.weight(.medium))
+                        Picker("播報模式", selection: $state.guidanceVerbosityMode) {
+                            ForEach(GuidanceVerbosityMode.allCases) { mode in
+                                Text(mode.shortTitle).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        Text(state.guidanceVerbosityMode.displayName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("導航語音音量")
+                            .font(.subheadline.weight(.medium))
+                        Picker("導航語音音量", selection: $state.guidanceVolumePreset) {
+                            ForEach(GuidanceVolumePreset.allCases) { vol in
+                                Text(vol.shortTitle).tag(vol)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    Picker("音訊輸出通道", selection: $state.audioOutputRouteMode) {
+                        ForEach(AudioOutputRouteMode.allCases) { route in
+                            Text(route.displayName).tag(route)
+                        }
+                    }
+                    .onChange(of: state.audioOutputRouteMode) { _, _ in
+                        SpeedAlertEngine.shared.applyCurrentAudioSessionConfiguration()
+                    }
+                    Text(state.audioOutputRouteMode.hintDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Picker("背景音樂混音方式", selection: $state.audioMixingMode) {
+                        ForEach(AudioMixingMode.allCases) { mix in
+                            Text(mix.displayName).tag(mix)
+                        }
+                    }
+                    .onChange(of: state.audioMixingMode) { _, _ in
+                        SpeedAlertEngine.shared.applyCurrentAudioSessionConfiguration()
+                    }
+
+                    Toggle("測速與臨近轉彎前播放叮咚提示音", isOn: $state.chimeBeforeAlert)
+                    Toggle("通話中自動靜音不打斷電話", isOn: $state.muteDuringPhoneCall)
+                    Toggle("路口轉彎三段式語音預報（500 / 200 / 50m）", isOn: $state.turnVoiceAlertsEnabled)
+                }
+
+                Section("導航語音角色包（高德風／卡通人物）") {
                     Picker("語音角色模式", selection: $state.voicePackStyle) {
                         ForEach(VoicePackStyle.allCases) { pack in
                             Text(pack.displayName).tag(pack)
@@ -99,9 +150,8 @@ struct SettingsView: View {
                     Button {
                         SpeedAlertEngine.shared.previewVoicePack(state.voicePackStyle)
                     } label: {
-                        Label("試聽目前語音包（\(state.voicePackStyle.displayName)）", systemImage: "speaker.wave.2.fill")
+                        Label("試聽目前聲音與通道（\(state.voicePackStyle.displayName)）", systemImage: "speaker.wave.2.fill")
                     }
-                    Toggle("路口轉彎三段式語音預報（500 / 200 / 50m）", isOn: $state.turnVoiceAlertsEnabled)
                     VStack(alignment: .leading) {
                         Text("測速提前預警距離：\(Int(state.alertDistanceMeters)) 公尺")
                         Slider(value: $state.alertDistanceMeters, in: 200...800, step: 50)

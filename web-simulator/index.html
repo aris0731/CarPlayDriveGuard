@@ -109,7 +109,7 @@
                 <div class="nav-title" id="navTitle"><img src="bluebird-icon.png" class="inline-bird-icon" alt="" /><span>青鳥地圖 3D</span></div>
                 <div class="nav-group">
                   <button class="cp-bar-btn accent" id="btnToggleSim">模擬行駛</button>
-                  <button class="cp-bar-btn" id="btnVoiceToggle">🔊 語音開</button>
+                  <button class="cp-bar-btn" id="btnVoiceToggle" title="循環切換：詳細播報 → 僅警示 → 靜音">🔊 詳細</button>
                   <button class="cp-bar-btn full-only hidden" id="btnNativeFullscreen" title="瀏覽器真全螢幕">⛶ 全螢幕</button>
                   <button class="cp-bar-btn full-only hidden" id="btnExitFullWindow" title="退出滿版模式 (Esc)">✕ 還原</button>
                 </div>
@@ -295,6 +295,18 @@
           <option value="cartoon_pirate">🏴‍☠️ 熱血海賊船長</option>
           <option value="taiwan_uncle">😎 台味熱情大叔</option>
         </select>
+        <select id="audioVolumeSelect" title="導航獨立音量（比照 Google Maps 較小 / 標準 / 較大）">
+          <option value="louder">🔊 音量：較大</option>
+          <option value="normal">🔉 音量：標準</option>
+          <option value="softer">🔈 音量：較小</option>
+        </select>
+        <select id="audioRouteSelect" title="車載音訊通道與混音設定（實機 iOS 對應 AVAudioSession）">
+          <option value="car_duck">🚗 車機壓低音樂</option>
+          <option value="bt_hfp">📞 藍牙電話 HFP（聽廣播可用）</option>
+          <option value="pause_podcast">⏸️ 暫停 Podcast</option>
+          <option value="phone_speaker">📱 強制手機喇叭</option>
+        </select>
+        <button class="scenario-btn" id="btnChimeToggle" title="測速與臨近轉彎前播放叮咚提示音">🔔 叮咚開</button>
         <button class="scenario-btn" id="btnPreviewVoice" title="立即試聽目前選擇的語音包">🔊 試聽</button>
 
         <label for="citySelect">縣市：</label>

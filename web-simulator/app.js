@@ -364,10 +364,14 @@ const state = {
   selectedCity: 'Taipei',
   carIcon: localStorage.getItem('waterdrop.carIcon') || 'xc60',
   voicePack: localStorage.getItem('bluebird.voicePack') || 'amap_classic',
+  guidanceMode: localStorage.getItem('bluebird.guidanceMode') || 'detailed', // 'detailed' | 'alerts_only' | 'muted'
+  audioVolume: localStorage.getItem('bluebird.audioVolume') || 'louder',     // 'softer' | 'normal' | 'louder'
+  audioRoute: localStorage.getItem('bluebird.audioRoute') || 'car_duck',
+  chimeEnabled: localStorage.getItem('bluebird.chimeEnabled') !== '0',
   mapTheme: localStorage.getItem('waterdrop.mapTheme') || 'dark',
   is3DEnabled: true,
   speedKmh: 58,
-  voiceEnabled: true,
+  voiceEnabled: (localStorage.getItem('bluebird.guidanceMode') || 'detailed') !== 'muted',
   simRunning: false,
   simProgress: 0,
   simTimer: null,
@@ -576,7 +580,52 @@ function restorePreferences() {
   document.getElementById('carIconSelect').value = state.carIcon;
   const vpSel = document.getElementById('voicePackSelect');
   if (vpSel) vpSel.value = VOICE_PACKS[state.voicePack] ? state.voicePack : 'amap_classic';
+  const volSel = document.getElementById('audioVolumeSelect');
+  if (volSel) volSel.value = state.audioVolume;
+  const rtSel = document.getElementById('audioRouteSelect');
+  if (rtSel) rtSel.value = state.audioRoute;
+  updateGuidanceModeButton();
+  updateChimeButton();
   document.getElementById('btnMapTheme').textContent = state.mapTheme === 'day' ? '☀️ 日間 3D' : '🌙 夜視 3D';
+}
+
+function updateGuidanceModeButton() {
+  const btn = document.getElementById('btnVoiceToggle');
+  if (!btn) return;
+  if (state.guidanceMode === 'detailed') btn.textContent = '🔊 詳細';
+  else if (state.guidanceMode === 'alerts_only') btn.textContent = '🔔 僅警示';
+  else btn.textContent = '🔇 靜音';
+}
+
+function updateChimeButton() {
+  const btn = document.getElementById('btnChimeToggle');
+  if (btn) btn.textContent = state.chimeEnabled ? '🔔 叮咚開' : '🔕 叮咚關';
+}
+
+let sharedAudioCtx = null;
+function playNavAlertChime() {
+  if (!state.chimeEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const now = sharedAudioCtx.currentTime;
+    const vol = state.audioVolume === 'softer' ? 0.08 : state.audioVolume === 'normal' ? 0.14 : 0.2;
+    [880, 1174.66].forEach((freq, idx) => {
+      const osc = sharedAudioCtx.createOscillator();
+      const gain = sharedAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+      gain.gain.exponentialRampToValueAtTime(vol, now + idx * 0.09 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.14);
+      osc.connect(gain);
+      gain.connect(sharedAudioCtx.destination);
+      osc.start(now + idx * 0.09);
+      osc.stop(now + idx * 0.09 + 0.15);
+    });
+  } catch (_) {}
 }
 
 function getActiveVoicePack() {
@@ -795,18 +844,28 @@ function pickBrowserChineseVoice(prefersMale) {
   return { voice: zhVoices[0], matchedMale: false };
 }
 
-function speakZH(text, overridePackKey = null, forceEvenIfMuted = false) {
-  if ((!state.voiceEnabled && !forceEvenIfMuted) || !('speechSynthesis' in window)) return;
+function speakZH(text, overridePackKey = null, forceEvenIfMuted = false, category = 'road_alert', withChime = false) {
+  if (!('speechSynthesis' in window)) return;
+  if (!forceEvenIfMuted) {
+    if (state.guidanceMode === 'muted') return;
+    if (category === 'turn' && state.guidanceMode !== 'detailed') return;
+  }
   const pack = VOICE_PACKS[overridePackKey || state.voicePack] || VOICE_PACKS.amap_classic;
   const { voice, matchedMale } = pickBrowserChineseVoice(pack.prefersMale);
+  if (withChime) playNavAlertChime();
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = voice?.lang || 'zh-TW';
   if (voice) u.voice = voice;
   u.rate = pack.rate;
+  u.volume = state.audioVolume === 'softer' ? 0.58 : state.audioVolume === 'normal' ? 0.84 : 1.0;
   // If browser already picked a native male voice, keep pitch closer to natural range
   u.pitch = pack.prefersMale && matchedMale ? Math.min(1.15, pack.pitch + 0.14) : pack.pitch;
-  window.speechSynthesis.speak(u);
+  if (withChime) {
+    setTimeout(() => window.speechSynthesis.speak(u), 150);
+  } else {
+    window.speechSynthesis.speak(u);
+  }
 }
 
 // MARK: - Templates (CPGridTemplate / CPListTemplate / CPSearchTemplate)
@@ -1389,7 +1448,7 @@ function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
           : null;
       const msg = pack.turnNow(curNode.info.action, nextAct);
       logEvent('TurnPreAlert', `[50m 臨近轉彎 · ${pack.label}] ${msg}`);
-      speakZH(msg);
+      speakZH(msg, null, false, 'turn', true);
     }
     return;
   }
@@ -1402,7 +1461,7 @@ function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
       const d = roundMetersForTurnSpeech(distToTurn);
       const msg = pack.turnMid(d, curNode.info.action);
       logEvent('TurnPreAlert', `[200m 變道預報 · ${pack.label}] ${msg}`);
-      speakZH(msg);
+      speakZH(msg, null, false, 'turn', false);
     }
     return;
   }
@@ -1415,7 +1474,7 @@ function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
       const d = roundMetersForTurnSpeech(distToTurn);
       const msg = pack.turnFar(d, curNode.info.action);
       logEvent('TurnPreAlert', `[500m 提前預報 · ${pack.label}] ${msg}`);
-      speakZH(msg);
+      speakZH(msg, null, false, 'turn', false);
     }
   }
 }
@@ -1660,7 +1719,7 @@ function startNavigation(poi) {
   if (firstNode && firstNode.info.isTurn && firstNode.routeDist >= 40 && firstNode.routeDist <= 800) {
     firstSuffix = pack.turnMid(roundMetersForTurnSpeech(firstNode.routeDist), firstNode.info.action);
   }
-  speakZH(pack.startNav(poi.name, mins, firstSuffix));
+  speakZH(pack.startNav(poi.name, mins, firstSuffix), null, false, 'turn', false);
 }
 
 function stopNavigation() {
@@ -1871,9 +1930,9 @@ function showNavigationAlert(poi, distanceMeters, isOverspeeding, forceSpeak = f
     if (poi.category === 'speed_camera') {
       const limit = poi.speedLimit || 50;
       const pack = getActiveVoicePack();
-      speakZH(pack.speedCam(limit, isOverspeeding));
+      speakZH(pack.speedCam(limit, isOverspeeding), null, false, 'road_alert', true);
     } else {
-      speakZH(`前方路況提醒，${poi.name}`);
+      speakZH(`前方路況提醒，${poi.name}`, null, false, 'road_alert', true);
     }
   }
 }
@@ -2146,10 +2205,29 @@ function bindEvents() {
 
   document.getElementById('carIconSelect').onchange = (e) => setCarIconStyle(e.target.value);
   document.getElementById('voicePackSelect').onchange = (e) => setVoicePack(e.target.value, true);
+  document.getElementById('audioVolumeSelect').onchange = (e) => {
+    state.audioVolume = e.target.value;
+    localStorage.setItem('bluebird.audioVolume', state.audioVolume);
+    logEvent('AudioMode', `Guidance volume -> ${state.audioVolume}`);
+    speakZH(getActiveVoicePack().preview, state.voicePack, true, 'preview', state.chimeEnabled);
+  };
+  document.getElementById('audioRouteSelect').onchange = (e) => {
+    state.audioRoute = e.target.value;
+    localStorage.setItem('bluebird.audioRoute', state.audioRoute);
+    const label = e.target.options[e.target.selectedIndex]?.text || state.audioRoute;
+    logEvent('AVAudioSession', `Output/Mixing route -> ${label}`);
+  };
+  document.getElementById('btnChimeToggle').onclick = () => {
+    state.chimeEnabled = !state.chimeEnabled;
+    localStorage.setItem('bluebird.chimeEnabled', state.chimeEnabled ? '1' : '0');
+    updateChimeButton();
+    if (state.chimeEnabled) playNavAlertChime();
+    logEvent('AudioMode', `Pre-alert chime = ${state.chimeEnabled}`);
+  };
   document.getElementById('btnPreviewVoice').onclick = () => {
     const pack = getActiveVoicePack();
     logEvent('VoicePack', `Preview -> ${pack.label}`);
-    speakZH(pack.preview, state.voicePack, true);
+    speakZH(pack.preview, state.voicePack, true, 'preview', state.chimeEnabled);
   };
   document.getElementById('btnMapTheme').onclick = toggleMapTheme;
 
@@ -2222,9 +2300,22 @@ function bindEvents() {
 }
 
 function toggleVoice() {
-  state.voiceEnabled = !state.voiceEnabled;
-  document.getElementById('btnVoiceToggle').textContent = state.voiceEnabled ? '🔊 語音開' : '🔇 靜音中';
-  logEvent('SpeedAlertEngine', `voiceAlertsEnabled = ${state.voiceEnabled}`);
+  const order = ['detailed', 'alerts_only', 'muted'];
+  const nextIdx = (order.indexOf(state.guidanceMode) + 1) % order.length;
+  state.guidanceMode = order[nextIdx];
+  state.voiceEnabled = state.guidanceMode !== 'muted';
+  localStorage.setItem('bluebird.guidanceMode', state.guidanceMode);
+  updateGuidanceModeButton();
+  const modeName =
+    state.guidanceMode === 'detailed'
+      ? '完整詳細播報（轉彎＋測速＋路況）'
+      : state.guidanceMode === 'alerts_only'
+        ? '僅警示模式（只報測速與路況）'
+        : '完全靜音';
+  logEvent('SpeedAlertEngine', `guidanceVerbosityMode = ${state.guidanceMode} (${modeName})`);
+  if (state.guidanceMode !== 'muted') {
+    speakZH(`已切換為${modeName}`, null, true, 'preview', false);
+  }
 }
 
 window.addEventListener('DOMContentLoaded', init);

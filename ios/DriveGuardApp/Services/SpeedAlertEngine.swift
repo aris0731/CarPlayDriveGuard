@@ -1,29 +1,82 @@
+import AudioToolbox
 import AVFoundation
 import CoreLocation
 import Foundation
 
-/// Monitors proximity to speed cameras and road incidents, triggering CarPlay banners and Traditional Chinese TTS.
+/// Categorizes speech prompts so verbosity modes (Detailed / Alerts Only / Muted) filter like Google Maps / Amap.
+enum GuidanceSpeechCategory {
+    case turnGuidance
+    case roadAlert
+    case systemPreview
+}
+
+/// Monitors proximity to speed cameras and road incidents, and manages mainstream navigation audio playback:
+/// - 3-level verbosity (Detailed / Alerts Only / Muted)
+/// - Proper AVAudioSession ducking / pause-spoken / mix-only with automatic deactivation so car music resumes cleanly
+/// - Output routing (CarPlay/A2DP Media, Bluetooth HFP Call Channel for FM radio interrupt, or Forced Phone Speaker)
+/// - Independent volume preset, pre-alert chime, phone-call auto-mute, and 7 character voice packs
 @MainActor
-final class SpeedAlertEngine {
+final class SpeedAlertEngine: NSObject {
     static let shared = SpeedAlertEngine()
 
     private let synthesizer = AVSpeechSynthesizer()
     private var lastSpokenAlertTime: [String: Date] = [:]
     private let cooldownSeconds: TimeInterval = 25
+    private var isAudioSessionActive = false
 
     var onAlertChanged: ((ActiveRoadAlert?) -> Void)?
 
-    private init() {
-        configureAudioSession()
+    private override init() {
+        super.init()
+        synthesizer.delegate = self
     }
 
-    private func configureAudioSession() {
+    func applyCurrentAudioSessionConfiguration() {
+        let state = AppState.shared
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(
-            .playback,
-            mode: .voicePrompt,
-            options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]
-        )
+
+        var options: AVAudioSession.CategoryOptions = [.mixWithOthers]
+        switch state.audioMixingMode {
+        case .duckMusic:
+            options.insert(.duckOthers)
+        case .pauseSpoken:
+            options.insert(.interruptSpokenAudioAndMixWithOthers)
+            options.insert(.duckOthers)
+        case .mixOnly:
+            break
+        }
+
+        do {
+            switch state.audioOutputRouteMode {
+            case .carMedia:
+                try session.setCategory(.playback, mode: .voicePrompt, options: options)
+                try? session.overrideOutputAudioPort(.none)
+            case .bluetoothHFP:
+                options.insert(.allowBluetooth)
+                try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+                try? session.overrideOutputAudioPort(.none)
+            case .phoneSpeaker:
+                options.insert(.defaultToSpeaker)
+                try session.setCategory(.playAndRecord, mode: .voicePrompt, options: options)
+                try? session.overrideOutputAudioPort(.speaker)
+            }
+        } catch {
+            try? session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .mixWithOthers])
+        }
+    }
+
+    private func activateAudioSessionForPrompt() {
+        applyCurrentAudioSessionConfiguration()
+        if !isAudioSessionActive {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            isAudioSessionActive = true
+        }
+    }
+
+    private func releaseAudioSessionIfIdle() {
+        guard !synthesizer.isSpeaking, isAudioSessionActive else { return }
+        isAudioSessionActive = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     func evaluate(location: CLLocation, speedKmh: Int) {
@@ -73,7 +126,7 @@ final class SpeedAlertEngine {
             onAlertChanged?(alert)
         }
 
-        if state.voiceAlertsEnabled {
+        if state.guidanceVerbosityMode != .muted {
             speakIfNeeded(alert: alert)
         }
     }
@@ -102,25 +155,69 @@ final class SpeedAlertEngine {
             message = "前方 \(alert.distanceMeters) 公尺路況提醒，\(alert.poi.name)，請注意行車安全。"
         }
 
-        speak(text: message, interrupt: true)
+        speak(
+            text: message,
+            interrupt: true,
+            category: .roadAlert,
+            playChime: AppState.shared.chimeBeforeAlert
+        )
     }
 
     func previewVoicePack(_ pack: VoicePackStyle) {
-        speak(text: pack.previewSentence, interrupt: true, overridePack: pack)
+        speak(
+            text: pack.previewSentence,
+            interrupt: true,
+            overridePack: pack,
+            category: .systemPreview,
+            playChime: AppState.shared.chimeBeforeAlert
+        )
     }
 
-    func speak(text: String, interrupt: Bool = true, overridePack: VoicePackStyle? = nil) {
-        try? AVAudioSession.sharedInstance().setActive(true)
-        let pack = overridePack ?? AppState.shared.voicePackStyle
+    func speak(
+        text: String,
+        interrupt: Bool = true,
+        overridePack: VoicePackStyle? = nil,
+        category: GuidanceSpeechCategory = .roadAlert,
+        playChime: Bool = false
+    ) {
+        let state = AppState.shared
+
+        // Respect standard 3-level verbosity (Detailed / Alerts Only / Muted)
+        switch category {
+        case .systemPreview:
+            break
+        case .turnGuidance:
+            guard state.guidanceVerbosityMode == .detailed && state.turnVoiceAlertsEnabled else { return }
+        case .roadAlert:
+            guard state.guidanceVerbosityMode != .muted else { return }
+        }
+
+        // Respect Mute-During-Phone-Call setting (except explicit user preview taps)
+        if category != .systemPreview && state.muteDuringPhoneCall {
+            if AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint {
+                return
+            }
+        }
+
+        activateAudioSessionForPrompt()
+
+        if playChime {
+            // Subtle crisp iOS navigation ding before urgent alerts/turns
+            AudioServicesPlaySystemSound(1057)
+        }
+
+        let pack = overridePack ?? state.voicePackStyle
         let (voice, matchedNativeMale) = resolveVoice(for: pack)
 
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
+        utterance.volume = state.guidanceVolumePreset.utteranceVolume
         utterance.rate = min(
             AVSpeechUtteranceMaximumSpeechRate,
             max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * pack.rateMultiplier)
         )
         utterance.pitchMultiplier = min(2.0, max(0.5, pack.pitchMultiplier(matchedNativeMale: matchedNativeMale)))
+        utterance.preUtteranceDelay = playChime ? 0.16 : 0.0
 
         if interrupt {
             synthesizer.stopSpeaking(at: .word)
@@ -145,5 +242,19 @@ final class SpeedAlertEngine {
             return (bestTW, false)
         }
         return (AVSpeechSynthesisVoice(language: "zh-TW"), false)
+    }
+}
+
+extension SpeedAlertEngine: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            self.releaseAudioSessionIfIdle()
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            self.releaseAudioSessionIfIdle()
+        }
     }
 }

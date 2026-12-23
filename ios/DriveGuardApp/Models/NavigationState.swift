@@ -300,6 +300,122 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Standard 3-level navigation announcement verbosity (mirrors Google Maps / Apple Maps / Amap).
+enum GuidanceVerbosityMode: String, CaseIterable, Identifiable, Codable {
+    case detailed = "detailed"
+    case alertsOnly = "alerts_only"
+    case muted = "muted"
+
+    var id: String { rawValue }
+
+    var shortTitle: String {
+        switch self {
+        case .detailed: return "詳細"
+        case .alertsOnly: return "僅警示"
+        case .muted: return "靜音"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .detailed: return "🔊 完整詳細播報（轉彎＋測速＋路況）"
+        case .alertsOnly: return "🔔 僅警示模式（只報測速、路況與重算）"
+        case .muted: return "🔇 完全靜音（僅畫面提示）"
+        }
+    }
+
+    var systemSymbolName: String {
+        switch self {
+        case .detailed: return "speaker.wave.3.fill"
+        case .alertsOnly: return "bell.badge.fill"
+        case .muted: return "speaker.slash.fill"
+        }
+    }
+
+    var nextCycledMode: GuidanceVerbosityMode {
+        switch self {
+        case .detailed: return .alertsOnly
+        case .alertsOnly: return .muted
+        case .muted: return .detailed
+        }
+    }
+}
+
+/// How navigation prompts mix with car music / Spotify / Apple Music / Podcasts.
+enum AudioMixingMode: String, CaseIterable, Identifiable, Codable {
+    case duckMusic = "duck_music"
+    case pauseSpoken = "pause_spoken"
+    case mixOnly = "mix_only"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .duckMusic: return "🎵 壓低背景音樂（預設，講完自動還原）"
+        case .pauseSpoken: return "⏸️ 播報時暫停有聲書／Podcast"
+        case .mixOnly: return "🔀 與音樂同步混音（不壓低音量）"
+        }
+    }
+}
+
+/// Output routing channel matching Amap / Google Maps / ShenDun speed camera settings.
+enum AudioOutputRouteMode: String, CaseIterable, Identifiable, Codable {
+    case carMedia = "car_media"
+    case bluetoothHFP = "bluetooth_hfp"
+    case phoneSpeaker = "phone_speaker"
+
+    var id: String { rawValue }
+
+    var shortTitle: String {
+        switch self {
+        case .carMedia: return "車機媒體 / CarPlay"
+        case .bluetoothHFP: return "藍牙電話通道 (HFP)"
+        case .phoneSpeaker: return "手機本機喇叭"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .carMedia: return "🚗 跟著車機媒體／CarPlay（高音質預設）"
+        case .bluetoothHFP: return "📞 強制藍牙電話通道 HFP（聽廣播也能中斷播報）"
+        case .phoneSpeaker: return "📱 強制手機本機喇叭（不干擾車內音響）"
+        }
+    }
+
+    var hintDescription: String {
+        switch self {
+        case .carMedia: return "連接 CarPlay 或藍牙播手機音樂時音質最清晰，播報完自動恢復音樂音量。"
+        case .bluetoothHFP: return "收聽 Volvo 原廠 FM 廣播時也能以通話模式插播測速與轉彎，講完自動切回廣播。"
+        case .phoneSpeaker: return "即使手機已連車機藍牙，語音仍由 iPhone 喇叭獨立播出，適合車內乘客休息時使用。"
+        }
+    }
+}
+
+/// 3-step independent navigation volume level (mirrors Google Maps Softer / Normal / Louder).
+enum GuidanceVolumePreset: String, CaseIterable, Identifiable, Codable {
+    case softer = "softer"
+    case normal = "normal"
+    case louder = "louder"
+
+    var id: String { rawValue }
+
+    var shortTitle: String {
+        switch self {
+        case .softer: return "較小聲"
+        case .normal: return "標準"
+        case .louder: return "較大聲"
+        }
+    }
+
+    var utteranceVolume: Float {
+        switch self {
+        case .softer: return 0.58
+        case .normal: return 0.84
+        case .louder: return 1.0
+        }
+    }
+}
+
 struct FasterRouteSuggestion: Equatable {
     let route: MKRoute
     let savedMinutes: Int
@@ -335,9 +451,49 @@ final class AppState: ObservableObject {
     @Published var tdxEVCount: Int = 0
     @Published var lastSyncDescription: String = "內建台灣範例資料"
 
-    // MARK: - Speed Camera & Traffic Alert
+    // MARK: - Speed Camera, Traffic Alert & Mainstream Navigation Audio Modes
     @Published var activeAlert: ActiveRoadAlert?
-    @Published var voiceAlertsEnabled: Bool = true
+    @Published var guidanceVerbosityMode: GuidanceVerbosityMode = GuidanceVerbosityMode(
+        rawValue: UserDefaults.standard.string(forKey: "bluebird.audio.verbosity") ?? "detailed"
+    ) ?? .detailed {
+        didSet {
+            UserDefaults.standard.set(guidanceVerbosityMode.rawValue, forKey: "bluebird.audio.verbosity")
+            let shouldEnable = (guidanceVerbosityMode != .muted)
+            if voiceAlertsEnabled != shouldEnable {
+                voiceAlertsEnabled = shouldEnable
+            }
+        }
+    }
+    @Published var voiceAlertsEnabled: Bool = (UserDefaults.standard.string(forKey: "bluebird.audio.verbosity") ?? "detailed") != "muted" {
+        didSet {
+            if !voiceAlertsEnabled && guidanceVerbosityMode != .muted {
+                guidanceVerbosityMode = .muted
+            } else if voiceAlertsEnabled && guidanceVerbosityMode == .muted {
+                guidanceVerbosityMode = .detailed
+            }
+        }
+    }
+    @Published var audioMixingMode: AudioMixingMode = AudioMixingMode(
+        rawValue: UserDefaults.standard.string(forKey: "bluebird.audio.mixing") ?? "duck_music"
+    ) ?? .duckMusic {
+        didSet { UserDefaults.standard.set(audioMixingMode.rawValue, forKey: "bluebird.audio.mixing") }
+    }
+    @Published var audioOutputRouteMode: AudioOutputRouteMode = AudioOutputRouteMode(
+        rawValue: UserDefaults.standard.string(forKey: "bluebird.audio.outputRoute") ?? "car_media"
+    ) ?? .carMedia {
+        didSet { UserDefaults.standard.set(audioOutputRouteMode.rawValue, forKey: "bluebird.audio.outputRoute") }
+    }
+    @Published var guidanceVolumePreset: GuidanceVolumePreset = GuidanceVolumePreset(
+        rawValue: UserDefaults.standard.string(forKey: "bluebird.audio.volume") ?? "louder"
+    ) ?? .louder {
+        didSet { UserDefaults.standard.set(guidanceVolumePreset.rawValue, forKey: "bluebird.audio.volume") }
+    }
+    @Published var chimeBeforeAlert: Bool = (UserDefaults.standard.object(forKey: "bluebird.audio.chime") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(chimeBeforeAlert, forKey: "bluebird.audio.chime") }
+    }
+    @Published var muteDuringPhoneCall: Bool = (UserDefaults.standard.object(forKey: "bluebird.audio.muteInCall") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(muteDuringPhoneCall, forKey: "bluebird.audio.muteInCall") }
+    }
     @Published var voicePackStyle: VoicePackStyle = VoicePackStyle(
         rawValue: UserDefaults.standard.string(forKey: "bluebird.voice.pack") ?? "amap_classic"
     ) ?? .amapClassic {

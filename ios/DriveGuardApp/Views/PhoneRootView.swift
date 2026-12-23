@@ -529,10 +529,30 @@ struct PhoneRootView: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
 
-            // Right-side Amap Vertical Traffic Lightbar (路況光柱條) + Speedometer
+            // Right-side Amap Vertical Traffic Lightbar (路況光柱條) + Quick Audio Mode + Speedometer
             HStack {
                 Spacer()
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
+                    // 1-Tap Mainstream Audio Mode Toggle (Detailed -> Alerts Only -> Muted)
+                    Button {
+                        state.guidanceVerbosityMode = state.guidanceVerbosityMode.nextCycledMode
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: state.guidanceVerbosityMode.systemSymbolName)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(
+                                    state.guidanceVerbosityMode == .muted
+                                        ? Color.red
+                                        : (state.guidanceVerbosityMode == .alertsOnly ? Color.yellow : Color.green)
+                                )
+                            Text(state.guidanceVerbosityMode.shortTitle)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 48, height: 46)
+                        .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 12))
+                    }
+
                     amapTrafficLightbar
                     VStack(spacing: 2) {
                         Text("\(state.currentSpeedKmh)")
