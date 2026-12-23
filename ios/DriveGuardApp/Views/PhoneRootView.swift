@@ -795,30 +795,93 @@ struct PhoneRootView: View {
         .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
     }
 
+    @ViewBuilder
     private var amapCarMarker: some View {
         let style = state.vehicleIconStyle
-        let accent: Color = {
-            switch style {
-            case .xc60: return Color(red: 0.16, green: 0.40, blue: 0.72)
-            case .bluebird: return Color(red: 0.05, green: 0.65, blue: 0.91)
-            case .waterdrop: return Color.cyan
-            case .sport: return Color.red
-            case .arrow: return Color.blue
-            case .cyber: return Color.green
+        if style == .shinchan {
+            shinchanChibiMarker
+        } else {
+            let accent: Color = {
+                switch style {
+                case .xc60: return Color(red: 0.16, green: 0.40, blue: 0.72)
+                case .bluebird: return Color(red: 0.05, green: 0.65, blue: 0.91)
+                case .shinchan: return Color(red: 0.94, green: 0.24, blue: 0.20)
+                case .waterdrop: return Color.cyan
+                case .sport: return Color.red
+                case .arrow: return Color.blue
+                case .cyber: return Color.green
+                }
+            }()
+            ZStack {
+                Circle()
+                    .fill(accent.opacity(0.28))
+                    .frame(width: 40, height: 40)
+                Circle()
+                    .fill(accent)
+                    .overlay(Circle().stroke(.white, lineWidth: 2.5))
+                    .frame(width: 28, height: 28)
+                Image(systemName: style.systemSymbolName)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
             }
-        }()
-        return ZStack {
-            Circle()
-                .fill(accent.opacity(0.28))
-                .frame(width: 40, height: 40)
-            Circle()
-                .fill(accent)
-                .overlay(Circle().stroke(.white, lineWidth: 2.5))
-                .frame(width: 28, height: 28)
-            Image(systemName: style.systemSymbolName)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
         }
+    }
+
+    /// Handcrafted chibi Shin-chan style navigation avatar (red & yellow badge, thick eyebrows, rosy cheeks).
+    private var shinchanChibiMarker: some View {
+        ZStack {
+            Circle()
+                .fill(Color.yellow.opacity(0.35))
+                .frame(width: 46, height: 46)
+            // Classic red shirt & yellow shorts outer ring
+            Circle()
+                .fill(Color(red: 0.94, green: 0.22, blue: 0.20))
+                .overlay(Circle().stroke(Color.yellow, lineWidth: 2.8))
+                .frame(width: 36, height: 36)
+            // Chibi potato-cheek face + hair + thick black eyebrows
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color.black)
+                    .frame(width: 20, height: 5)
+                    .offset(y: 2)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color(red: 1.0, green: 0.85, blue: 0.72))
+                        .frame(width: 24, height: 20)
+                    // Iconic twin thick eyebrows
+                    HStack(spacing: 4) {
+                        Capsule()
+                            .fill(Color.black)
+                            .frame(width: 8, height: 3.4)
+                            .rotationEffect(.degrees(-8))
+                        Capsule()
+                            .fill(Color.black)
+                            .frame(width: 8, height: 3.4)
+                            .rotationEffect(.degrees(8))
+                    }
+                    .offset(y: -4.5)
+                    // Big round cartoon eyes
+                    HStack(spacing: 6) {
+                        Circle().fill(Color.black).frame(width: 4.2, height: 4.2)
+                            .overlay(Circle().fill(Color.white).frame(width: 1.4, height: 1.4).offset(x: -0.7, y: -0.7))
+                        Circle().fill(Color.black).frame(width: 4.2, height: 4.2)
+                            .overlay(Circle().fill(Color.white).frame(width: 1.4, height: 1.4).offset(x: -0.7, y: -0.7))
+                    }
+                    .offset(y: 0.5)
+                    // Rosy cheeks + O-mouth
+                    HStack(spacing: 11) {
+                        Circle().fill(Color.pink.opacity(0.55)).frame(width: 4, height: 4)
+                        Circle().fill(Color.pink.opacity(0.55)).frame(width: 4, height: 4)
+                    }
+                    .offset(y: 4)
+                    Circle()
+                        .fill(Color(red: 0.88, green: 0.24, blue: 0.28))
+                        .frame(width: 4.2, height: 4.2)
+                        .offset(y: 5.5)
+                }
+            }
+        }
+        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
     }
 
     // MARK: - Shared Lists & Helpers

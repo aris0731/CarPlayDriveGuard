@@ -5,6 +5,7 @@ import MapKit
 enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
     case xc60 = "xc60"
     case bluebird = "bluebird"
+    case shinchan = "shinchan"
     case waterdrop = "waterdrop"
     case sport = "sport"
     case arrow = "arrow"
@@ -16,6 +17,7 @@ enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .xc60: return "🚙 Volvo XC60 休旅車"
         case .bluebird: return "🐦 飛翔青鳥車標"
+        case .shinchan: return "🖍️ 調皮小新車標（卡通）"
         case .waterdrop: return "💧 晶瑩水滴車標"
         case .sport: return "🏎️ 性能超跑"
         case .arrow: return "🧭 經典 3D 箭頭"
@@ -27,6 +29,7 @@ enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .xc60: return "suv.side.fill"
         case .bluebird: return "bird.fill"
+        case .shinchan: return "face.smiling.inverse"
         case .waterdrop: return "drop.fill"
         case .sport: return "car.fill"
         case .arrow: return "location.north.fill"
@@ -38,6 +41,7 @@ enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
 enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
     case amapClassic = "amap_classic"
     case calmMale = "calm_male"
+    case shinChan = "cartoon_shinchan"
     case robotCat = "cartoon_robotcat"
     case animePixie = "cartoon_pixie"
     case pirateCaptain = "cartoon_pirate"
@@ -49,6 +53,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "🗺️ 高德經典女聲（預設）"
         case .calmMale: return "🎙️ 沉穩男聲領航"
+        case .shinChan: return "🖍️ 調皮小新（動感卡通）"
         case .robotCat: return "🤖 哆啦萬能機器貓（卡通）"
         case .animePixie: return "⚡ 萌系元氣小精靈（卡通）"
         case .pirateCaptain: return "🏴‍☠️ 熱血海賊船長（卡通）"
@@ -60,6 +65,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "俐落精準的高德風標準播報"
         case .calmMale: return "低沉穩重的男聲副駕駛風格"
+        case .shinChan: return "喔呼呼～動感光波調皮五歲小男孩風格"
         case .robotCat: return "活潑可愛的未來百寶袋機器貓口吻"
         case .animePixie: return "高甜軟萌的動漫元氣加油語氣"
         case .pirateCaptain: return "熱血冒險的少年動漫船長風格"
@@ -78,6 +84,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return 1.02
         case .calmMale: return 0.96
+        case .shinChan: return 0.93
         case .robotCat: return 1.07
         case .animePixie: return 1.11
         case .pirateCaptain: return 1.12
@@ -90,6 +97,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return 1.04
         case .calmMale: return matchedNativeMale ? 0.94 : 0.76
+        case .shinChan: return 1.22
         case .robotCat: return 1.34
         case .animePixie: return 1.54
         case .pirateCaptain: return matchedNativeMale ? 1.08 : 0.88
@@ -103,6 +111,8 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
             return "青鳥地圖為您領航，前方 200 公尺右轉進入忠孝東路，前方有測速拍照，請依速限行駛。"
         case .calmMale:
             return "出發囉，放心交給我領航。前方 200 公尺右轉進入忠孝東路，前方有測速照相，注意車速。"
+        case .shinChan:
+            return "喔呼呼～動感光波發射！前面 200 公尺右轉去買巧克比喔，小心前面有測速照相，被拍到美冴會生氣的啦！"
         case .robotCat:
             return "哆啦領航出動！從百寶袋拿出任意門路線囉，前方 200 公尺右轉，小心前面有測速照相喔！"
         case .animePixie:
@@ -121,6 +131,8 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
             base = "青鳥地圖開始導航，前往\(destination)，含即時路況預計 \(minutes) 分鐘。"
         case .calmMale:
             base = "出發囉，目的地\(destination)，預計 \(minutes) 分鐘抵達，請放心交給我領航。"
+        case .shinChan:
+            base = "喔呼呼～出發兜風囉！帶小白一起去\(destination)，大概 \(minutes) 分鐘就到，動感光波全開！"
         case .robotCat:
             base = "哆啦領航出動！目標\(destination)，用竹蜻蜓路線預計 \(minutes) 分鐘就到囉！"
         case .animePixie:
@@ -140,6 +152,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "前方 \(meters) 公尺，請準備\(instruction)。"
         case .calmMale: return "前方 \(meters) 公尺，準備\(instruction)，可提前變換車道。"
+        case .shinChan: return "ㄟ～前面 \(meters) 公尺要準備\(instruction)喔，順便看看路邊有沒有漂亮大姊姊～"
         case .robotCat: return "叮咚！前面 \(meters) 公尺要準備\(instruction)囉，早點靠過去比較安心喔！"
         case .animePixie: return "主人注意喔，前面 \(meters) 公尺準備\(instruction)捏，慢慢換車道就好！"
         case .pirateCaptain: return "瞭望注意！前方 \(meters) 公尺準備\(instruction)，抓穩舵盤！"
@@ -151,6 +164,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "前方 \(meters) 公尺，\(instruction)。"
         case .calmMale: return "前方 \(meters) 公尺，\(instruction)，留意左右來車。"
+        case .shinChan: return "喔呼呼～前面 \(meters) 公尺要\(instruction)囉，方向燈給它打下去！"
         case .robotCat: return "前方 \(meters) 公尺，記得\(instruction)喔，不要走過頭啦！"
         case .animePixie: return "前面 \(meters) 公尺要\(instruction)囉，開得超穩的！"
         case .pirateCaptain: return "前方 \(meters) 公尺，準備轉舵，\(instruction)！"
@@ -162,6 +176,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         let chain: String
         if let next = immediateNext, !next.isEmpty {
             switch self {
+            case .shinChan: chain = "，轉過去馬上又要\(next)喔"
             case .robotCat: chain = "，轉完馬上接著\(next)喔"
             case .animePixie: chain = "，轉過去馬上要\(next)捏"
             case .pirateCaptain: chain = "，轉完立刻接著\(next)"
@@ -175,6 +190,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "即將\(instruction)\(chain)。"
         case .calmMale: return "現在路口\(instruction)\(chain)。"
+        case .shinChan: return "動感光波！就是現在，給它\(instruction)\(chain)！不理不理～"
         case .robotCat: return "就是現在！\(instruction)\(chain)！"
         case .animePixie: return "到路口囉，快快\(instruction)\(chain)啾！"
         case .pirateCaptain: return "滿舵！立刻\(instruction)\(chain)！"
@@ -186,6 +202,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "前方 \(meters) 公尺即將抵達目的地\(destination)。"
         case .calmMale: return "前方 \(meters) 公尺就快到\(destination)了，可留意停車位置。"
+        case .shinChan: return "哇呼～前面 \(meters) 公尺就到\(destination)囉，有巧克比吃嗎？"
         case .robotCat: return "哇！前面 \(meters) 公尺就要到\(destination)囉！"
         case .animePixie: return "耶！前面 \(meters) 公尺就抵達\(destination)啦，辛苦主人囉！"
         case .pirateCaptain: return "發現終點！前方 \(meters) 公尺抵達\(destination)！"
@@ -197,6 +214,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "已抵達目的地\(destination)，導航結束。"
         case .calmMale: return "已抵達\(destination)，祝您一路順心，導航結束。"
+        case .shinChan: return "耶～安全抵達\(destination)啦！小白我們下車去玩囉，喔呼呼～"
         case .robotCat: return "鏘鏘！安全抵達\(destination)囉，下次再一起搭任意門出發吧！"
         case .animePixie: return "抵達\(destination)任務完成啾！主人開車最棒了，拜拜囉！"
         case .pirateCaptain: return "登陸成功！抵達\(destination)，這趟航程大勝利！"
@@ -211,6 +229,8 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
                 return "前方 \(distanceMeters) 公尺有\(badge)，限速 \(limit) 公里，您已超速，請減速慢行。"
             case .calmMale:
                 return "注意，前方 \(distanceMeters) 公尺有測速，限速 \(limit) 公里，目前超速了，請收油門減速。"
+            case .shinChan:
+                return "哇呀超速了啦！前面 \(distanceMeters) 公尺限速 \(limit)，快踩煞車，被開罰單就沒錢買動感超人玩具了啦！"
             case .robotCat:
                 return "嗚哇超速了啦！前面 \(distanceMeters) 公尺有測速照相，限速 \(limit)，快踩煞車不然荷包要哭哭囉！"
             case .animePixie:
@@ -223,6 +243,8 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         }
         if isSection {
             switch self {
+            case .shinChan:
+                return "前面 \(distanceMeters) 公尺是區間測速喔，限速 \(limit) 公里，動感超人說要慢慢穩穩開！"
             case .robotCat:
                 return "叮咚！前面 \(distanceMeters) 公尺進入區間測速，限速 \(limit) 公里，穩穩開就過關喔！"
             case .animePixie:
@@ -240,6 +262,8 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
             return "前方 \(distanceMeters) 公尺有\(badge)，限速 \(limit) 公里。"
         case .calmMale:
             return "前方 \(distanceMeters) 公尺有測速照相，限速 \(limit) 公里。"
+        case .shinChan:
+            return "噓～前面 \(distanceMeters) 公尺有照相機在偷拍喔，限速 \(limit) 公里，乖乖開不要被美冴罵啦！"
         case .robotCat:
             return "小心喔，前面 \(distanceMeters) 公尺有測速相機，限速 \(limit) 公里！"
         case .animePixie:
@@ -255,6 +279,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "您已偏離路線，已為您重新規劃最佳路線。"
         case .calmMale: return "路線已偏離，我已幫您重新計算最佳路線。"
+        case .shinChan: return "哎呀走錯路了嗎？沒關係啦～動感小新馬上幫你變出一條新路喔呼呼！"
         case .robotCat: return "咦？走錯路沒關係，哆啦馬上變出新路線囉！"
         case .animePixie: return "哎呀拐彎跑去探險了嗎？馬上幫主人重算新路線啾！"
         case .pirateCaptain: return "偏離航道！沒問題，立刻開闢全新航線！"
@@ -266,6 +291,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "前方路況變化，發現更省時路線，可節省約 \(savedMinutes) 分鐘，點擊即可切換。"
         case .calmMale: return "前方有塞車狀況，找到更快的避塞路線可省 \(savedMinutes) 分鐘，點擊即可切換。"
+        case .shinChan: return "喔呼呼～發現一條不會塞車的秘密捷徑，可以省 \(savedMinutes) 分鐘喔，快點切過去吧！"
         case .robotCat: return "太棒了！找到一條像任意門一樣快的捷徑，可以省下 \(savedMinutes) 分鐘喔，快點切換吧！"
         case .animePixie: return "主人主人！發現更快不塞車的路線，可以省 \(savedMinutes) 分鐘捏，點一下就能換喔！"
         case .pirateCaptain: return "發現順風捷徑！改走這條能省下 \(savedMinutes) 分鐘，點一下立刻切過去！"

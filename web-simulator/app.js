@@ -139,6 +139,42 @@ const VEHICLE_ICON_SVGS = {
       <!-- Subtle Wing Highlights -->
       <path d="M33 34 C24 30 16 32 12 36 M47 34 C56 30 64 32 68 36" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.4" fill="none" stroke-linecap="round"/>
     </svg>`,
+  shinchan: `
+    <svg viewBox="0 0 76 88" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="shinAura" cx="50%" cy="55%" r="46%">
+          <stop offset="0%" stop-color="#facc15" stop-opacity="0.55"/>
+          <stop offset="100%" stop-color="#facc15" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="shinBeam" x1="0.5" y1="1" x2="0.5" y2="0">
+          <stop offset="0%" stop-color="#facc15" stop-opacity="0.9"/>
+          <stop offset="100%" stop-color="#ef4444" stop-opacity="0.1"/>
+        </linearGradient>
+      </defs>
+      <!-- Action-Beam Forward Pointer Glow -->
+      <polygon points="38,2 50,24 26,24" fill="url(#shinBeam)"/>
+      <polygon points="38,5 46,20 30,20" fill="#fde047" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="38" cy="52" r="32" fill="url(#shinAura)"/>
+      <!-- Iconic Red T-Shirt + Yellow Shorts Emblem Ring -->
+      <circle cx="38" cy="50" r="25" fill="#ef4444" stroke="#facc15" stroke-width="3.4"/>
+      <path d="M18 62 Q38 74 58 62 L55 71 Q38 80 21 71 Z" fill="#facc15" stroke="#ffffff" stroke-width="1.4"/>
+      <!-- Chibi Potato-Cheek Head Silhouette -->
+      <path d="M23 41 C22 33 29 29 38 29 C47 29 54 33 53 42 C56 46 56 54 50 58 C45 62 31 62 25 58 C19 54 19 46 23 41 Z" fill="#ffd9b8" stroke="#222" stroke-width="1.6"/>
+      <!-- Short Black Buzz Hair Cap -->
+      <path d="M23 39 C23 30 30 27 38 27 C46 27 53 30 53 39 C47 35 29 35 23 39 Z" fill="#18181b"/>
+      <!-- Iconic Thick Angled Black Eyebrows -->
+      <path d="M24 41 Q30 37 35 40" stroke="#09090b" stroke-width="4.4" stroke-linecap="round" fill="none"/>
+      <path d="M41 40 Q46 37 52 41" stroke="#09090b" stroke-width="4.4" stroke-linecap="round" fill="none"/>
+      <!-- Big Cute Cartoon Eyes with Sparkle -->
+      <circle cx="30" cy="46.5" r="3.4" fill="#09090b"/>
+      <circle cx="29" cy="45.3" r="1.2" fill="#ffffff"/>
+      <circle cx="46" cy="46.5" r="3.4" fill="#09090b"/>
+      <circle cx="45" cy="45.3" r="1.2" fill="#ffffff"/>
+      <!-- Rosy Cheeks & Cheeky O-Mouth -->
+      <ellipse cx="24.5" cy="52" rx="3.4" ry="2.2" fill="#fb7185" fill-opacity="0.62"/>
+      <ellipse cx="51.5" cy="52" rx="3.4" ry="2.2" fill="#fb7185" fill-opacity="0.62"/>
+      <ellipse cx="38" cy="54.5" rx="3.4" ry="4" fill="#e11d48" stroke="#18181b" stroke-width="1"/>
+    </svg>`,
   waterdrop: `
     <svg viewBox="0 0 64 82" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -237,6 +273,23 @@ const VOICE_PACKS = {
     arriveSoon: (m, act) => `前方 ${m} 公尺就快要${act}了，可留意停車位置。`,
     speedCam: (limit, over) =>
       over ? `注意，前方有測速，限速 ${limit} 公里，目前超速了，請收油門減速。` : `前方有測速照相，限速 ${limit} 公里。`
+  },
+  cartoon_shinchan: {
+    label: '🖍️ 調皮小新（動感卡通）',
+    prefersMale: false,
+    rate: 0.94,
+    pitch: 1.24,
+    preview: '喔呼呼～動感光波發射！前面 200 公尺右轉去買巧克比喔，小心前面有測速照相，被拍到美冴會生氣的啦！',
+    startNav: (name, mins, firstSuffix) =>
+      `喔呼呼～出發兜風囉！帶小白一起去${name}，大概 ${mins} 分鐘就到，動感光波全開！${firstSuffix || ''}`,
+    turnFar: (m, act) => `ㄟ～前面 ${m} 公尺要準備${act}喔，順便看看路邊有沒有漂亮大姊姊～`,
+    turnMid: (m, act) => `喔呼呼～前面 ${m} 公尺要${act}囉，方向燈給它打下去！`,
+    turnNow: (act, nextAct) => `動感光波！就是現在，給它${act}${nextAct ? `，轉過去馬上又要${nextAct}喔` : ''}！不理不理～`,
+    arriveSoon: (m, act) => `哇呼～前面 ${m} 公尺就要${act}囉，有巧克比吃嗎？`,
+    speedCam: (limit, over) =>
+      over
+        ? `哇呀超速了啦！前面限速 ${limit}，快踩煞車，被開罰單就沒錢買動感超人玩具了啦！`
+        : `噓～前面有照相機在偷拍喔，限速 ${limit} 公里，乖乖開不要被美冴罵啦！`
   },
   cartoon_robotcat: {
     label: '🤖 哆啦萬能機器貓',

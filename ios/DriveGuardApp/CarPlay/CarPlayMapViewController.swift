@@ -27,6 +27,7 @@ final class CarPlayMapViewController: UIViewController {
     let mapView = MKMapView()
     private var routeOverlays: [MKOverlay] = []
     private var currentVehicleAnnotation = MKPointAnnotation()
+    private var lastRenderedVehicleStyle: VehicleIconStyle?
     private var isFollowingVehicle = true
     private var isOverviewMode = false
 
@@ -135,6 +136,11 @@ final class CarPlayMapViewController: UIViewController {
 
     func updateVehicleLocation(_ location: CLLocation) {
         currentVehicleAnnotation.coordinate = location.coordinate
+        if lastRenderedVehicleStyle != AppState.shared.vehicleIconStyle {
+            lastRenderedVehicleStyle = AppState.shared.vehicleIconStyle
+            mapView.removeAnnotation(currentVehicleAnnotation)
+            mapView.addAnnotation(currentVehicleAnnotation)
+        }
 
         let navigating = AppState.shared.isNavigating
         lightbarContainer.isHidden = !navigating
@@ -302,8 +308,19 @@ extension CarPlayMapViewController: MKMapViewDelegate {
             return view
         }
 
-        // Customizable Waterdrop / Volvo XC60 / Sport / Arrow / Cyber vehicle marker
+        // Customizable Waterdrop / Volvo XC60 / Shin-chan / Bluebird / Sport / Arrow / Cyber vehicle marker
         let style = AppState.shared.vehicleIconStyle
+        if style == .shinchan {
+            let shinID = "ShinchanVehicleMarker"
+            let view = mapView.dequeueReusableAnnotationView(withIdentifier: shinID)
+                ?? MKAnnotationView(annotation: annotation, reuseIdentifier: shinID)
+            view.annotation = annotation
+            view.image = Self.makeShinchanMarkerImage()
+            view.centerOffset = CGPoint(x: 0, y: -4)
+            view.displayPriority = .required
+            return view
+        }
+
         let vehicleID = "WaterdropVehicleMarker"
         let view = (mapView.dequeueReusableAnnotationView(withIdentifier: vehicleID) as? MKMarkerAnnotationView)
             ?? MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: vehicleID)
@@ -313,6 +330,8 @@ extension CarPlayMapViewController: MKMapViewDelegate {
             view.markerTintColor = UIColor(red: 0.16, green: 0.34, blue: 0.58, alpha: 1.0)
         case .bluebird:
             view.markerTintColor = UIColor(red: 0.05, green: 0.65, blue: 0.91, alpha: 1.0)
+        case .shinchan:
+            view.markerTintColor = UIColor(red: 0.94, green: 0.22, blue: 0.20, alpha: 1.0)
         case .waterdrop:
             view.markerTintColor = UIColor(red: 0.08, green: 0.72, blue: 0.96, alpha: 1.0)
         case .sport:
@@ -326,6 +345,61 @@ extension CarPlayMapViewController: MKMapViewDelegate {
         view.glyphTintColor = .white
         view.displayPriority = .required
         return view
+    }
+
+    private static func makeShinchanMarkerImage() -> UIImage {
+        let size = CGSize(width: 46, height: 50)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+            // Forward red-yellow pointer tip at top
+            cg.setFillColor(UIColor.systemYellow.cgColor)
+            cg.move(to: CGPoint(x: 23, y: 1))
+            cg.addLine(to: CGPoint(x: 31, y: 12))
+            cg.addLine(to: CGPoint(x: 15, y: 12))
+            cg.closePath()
+            cg.fillPath()
+
+            // Red badge circle with yellow border
+            let badgeRect = CGRect(x: 5, y: 8, width: 36, height: 36)
+            cg.setFillColor(UIColor(red: 0.94, green: 0.22, blue: 0.20, alpha: 1).cgColor)
+            cg.fillEllipse(in: badgeRect)
+            cg.setStrokeColor(UIColor.systemYellow.cgColor)
+            cg.setLineWidth(3)
+            cg.strokeEllipse(in: badgeRect)
+
+            // Face
+            let faceRect = CGRect(x: 11, y: 15, width: 24, height: 21)
+            cg.setFillColor(UIColor(red: 1.0, green: 0.85, blue: 0.72, alpha: 1).cgColor)
+            cg.fillEllipse(in: faceRect)
+
+            // Hair cap
+            cg.setFillColor(UIColor.black.cgColor)
+            cg.fillEllipse(in: CGRect(x: 13, y: 12, width: 20, height: 7))
+
+            // Iconic thick black eyebrows
+            cg.setLineWidth(3.5)
+            cg.setLineCap(.round)
+            cg.setStrokeColor(UIColor.black.cgColor)
+            cg.move(to: CGPoint(x: 14, y: 21))
+            cg.addLine(to: CGPoint(x: 21, y: 20))
+            cg.move(to: CGPoint(x: 25, y: 20))
+            cg.addLine(to: CGPoint(x: 32, y: 21))
+            cg.strokePath()
+
+            // Eyes
+            cg.setFillColor(UIColor.black.cgColor)
+            cg.fillEllipse(in: CGRect(x: 16, y: 23.5, width: 4, height: 4))
+            cg.fillEllipse(in: CGRect(x: 26, y: 23.5, width: 4, height: 4))
+
+            // Rosy cheeks + cute O-mouth
+            cg.setFillColor(UIColor.systemPink.withAlphaComponent(0.55).cgColor)
+            cg.fillEllipse(in: CGRect(x: 12.5, y: 28, width: 4.5, height: 3.5))
+            cg.fillEllipse(in: CGRect(x: 29, y: 28, width: 4.5, height: 3.5))
+
+            cg.setFillColor(UIColor(red: 0.88, green: 0.22, blue: 0.25, alpha: 1).cgColor)
+            cg.fillEllipse(in: CGRect(x: 20.5, y: 29.5, width: 5, height: 4.5))
+        }
     }
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
