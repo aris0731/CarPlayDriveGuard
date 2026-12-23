@@ -60,6 +60,30 @@ enum CarPlayTemplateBuilder {
         )
     }
 
+    static func makeVoicePackListTemplate(
+        onSelectPack: @escaping (VoicePackStyle) -> Void
+    ) -> CPListTemplate {
+        let current = AppState.shared.voicePackStyle
+        let items: [CPListItem] = VoicePackStyle.allCases.map { pack in
+            let prefix = (pack == current) ? "✓ " : ""
+            let item = CPListItem(
+                text: "\(prefix)\(pack.displayName)",
+                detailText: pack.shortDescription,
+                image: symbolImage(
+                    pack == current ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
+                    tint: pack == current ? .systemGreen : .systemCyan
+                )
+            )
+            item.handler = { _, completion in
+                onSelectPack(pack)
+                completion()
+            }
+            return item
+        }
+        let section = CPListSection(items: items, header: "高德風與卡通人物語音模式（點選立即試聽並套用）", sectionIndexTitle: nil)
+        return CPListTemplate(title: "導航語音包", sections: [section])
+    }
+
     static func makeFavoritesListTemplate(
         onSelectPOI: @escaping (POIItem) -> Void
     ) -> CPListTemplate {

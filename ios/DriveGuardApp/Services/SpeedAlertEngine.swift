@@ -85,32 +85,65 @@ final class SpeedAlertEngine {
         }
         lastSpokenAlertTime[alert.id] = now
 
+        let pack = AppState.shared.voicePackStyle
         let message: String
         if alert.poi.category == .speedCamera {
             let limit = alert.poi.speedLimitKmh ?? 50
-            let isSection = (alert.poi.badgeText ?? "").contains("區間")
-            if alert.isOverspeeding {
-                message = "前方 \(alert.distanceMeters) 公尺有\(alert.poi.badgeText ?? "測速拍照")，限速 \(limit) 公里，您已超速，請減速慢行。"
-            } else if isSection {
-                message = "前方 \(alert.distanceMeters) 公尺進入區間測速路段，限速 \(limit) 公里，請注意控制平均車速。"
-            } else {
-                message = "前方 \(alert.distanceMeters) 公尺有\(alert.poi.badgeText ?? "測速拍照")，限速 \(limit) 公里。"
-            }
+            let badge = alert.poi.badgeText ?? "測速拍照"
+            let isSection = badge.contains("區間")
+            message = pack.speedCameraScript(
+                distanceMeters: alert.distanceMeters,
+                limit: limit,
+                badge: badge,
+                isOverspeed: alert.isOverspeeding,
+                isSection: isSection
+            )
         } else {
             message = "前方 \(alert.distanceMeters) 公尺路況提醒，\(alert.poi.name)，請注意行車安全。"
         }
 
-        speak(text: message)
+        speak(text: message, interrupt: true)
     }
 
-    func speak(text: String, interrupt: Bool = true) {
+    func previewVoicePack(_ pack: VoicePackStyle) {
+        speak(text: pack.previewSentence, interrupt: true, overridePack: pack)
+    }
+
+    func speak(text: String, interrupt: Bool = true, overridePack: VoicePackStyle? = nil) {
         try? AVAudioSession.sharedInstance().setActive(true)
+        let pack = overridePack ?? AppState.shared.voicePackStyle
+        let (voice, matchedNativeMale) = resolveVoice(for: pack)
+
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "zh-TW")
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.02
+        utterance.voice = voice
+        utterance.rate = min(
+            AVSpeechUtteranceMaximumSpeechRate,
+            max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * pack.rateMultiplier)
+        )
+        utterance.pitchMultiplier = min(2.0, max(0.5, pack.pitchMultiplier(matchedNativeMale: matchedNativeMale)))
+
         if interrupt {
             synthesizer.stopSpeaking(at: .word)
         }
         synthesizer.speak(utterance)
+    }
+
+    private func resolveVoice(for pack: VoicePackStyle) -> (AVSpeechSynthesisVoice?, Bool) {
+        let allVoices = AVSpeechSynthesisVoice.speechVoices()
+        let twVoices = allVoices.filter { $0.language.lowercased().hasPrefix("zh-tw") }
+        let pool = twVoices.isEmpty ? allVoices.filter { $0.language.lowercased().hasPrefix("zh") } : twVoices
+
+        let desiredGender: AVSpeechSynthesisVoiceGender = pack.prefersMaleVoice ? .male : .female
+        let genderMatched = pool
+            .filter { $0.gender == desiredGender }
+            .sorted { $0.quality.rawValue > $1.quality.rawValue }
+
+        if let bestGenderVoice = genderMatched.first {
+            return (bestGenderVoice, pack.prefersMaleVoice)
+        }
+        if let bestTW = pool.sorted(by: { $0.quality.rawValue > $1.quality.rawValue }).first {
+            return (bestTW, false)
+        }
+        return (AVSpeechSynthesisVoice(language: "zh-TW"), false)
     }
 }

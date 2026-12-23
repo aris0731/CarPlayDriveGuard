@@ -207,10 +207,110 @@ function loadStoredJSON(key, fallback) {
   }
 }
 
+const VOICE_PACKS = {
+  amap_classic: {
+    label: '🗺️ 高德經典女聲',
+    prefersMale: false,
+    rate: 1.05,
+    pitch: 1.04,
+    preview: '青鳥地圖為您領航，前方 200 公尺右轉進入忠孝東路，前方有測速拍照，請依速限行駛。',
+    startNav: (name, mins, firstSuffix) =>
+      `青鳥地圖開始 3D 導航，前往${name}，全程約 ${mins} 分鐘。${firstSuffix || ''}`,
+    turnFar: (m, act) => `前方 ${m} 公尺，請準備${act}。`,
+    turnMid: (m, act) => `前方 ${m} 公尺，${act}。`,
+    turnNow: (act, nextAct) => `即將${act}${nextAct ? `，轉彎後隨即${nextAct}` : ''}。`,
+    arriveSoon: (m, act) => `前方 ${m} 公尺即將${act}。`,
+    speedCam: (limit, over) =>
+      over ? `前方測速，限速 ${limit} 公里，您已超速，請減速慢行。` : `前方測速，限速 ${limit} 公里。`
+  },
+  calm_male: {
+    label: '🎙️ 沉穩男聲領航',
+    prefersMale: true,
+    rate: 0.96,
+    pitch: 0.78,
+    preview: '出發囉，放心交給我領航。前方 200 公尺右轉進入忠孝東路，前方有測速照相，注意車速。',
+    startNav: (name, mins, firstSuffix) =>
+      `出發囉，目的地${name}，預計 ${mins} 分鐘抵達，請放心交給我領航。${firstSuffix || ''}`,
+    turnFar: (m, act) => `前方 ${m} 公尺，準備${act}，可提前變換車道。`,
+    turnMid: (m, act) => `前方 ${m} 公尺，${act}，留意左右來車。`,
+    turnNow: (act, nextAct) => `現在路口${act}${nextAct ? `，轉彎後隨即${nextAct}` : ''}。`,
+    arriveSoon: (m, act) => `前方 ${m} 公尺就快要${act}了，可留意停車位置。`,
+    speedCam: (limit, over) =>
+      over ? `注意，前方有測速，限速 ${limit} 公里，目前超速了，請收油門減速。` : `前方有測速照相，限速 ${limit} 公里。`
+  },
+  cartoon_robotcat: {
+    label: '🤖 哆啦萬能機器貓',
+    prefersMale: false,
+    rate: 1.09,
+    pitch: 1.38,
+    preview: '哆啦領航出動！從百寶袋拿出任意門路線囉，前方 200 公尺右轉，小心前面有測速照相喔！',
+    startNav: (name, mins, firstSuffix) =>
+      `哆啦領航出動！目標${name}，用竹蜻蜓路線預計 ${mins} 分鐘就到囉！${firstSuffix || ''}`,
+    turnFar: (m, act) => `叮咚！前面 ${m} 公尺要準備${act}囉，早點靠過去比較安心喔！`,
+    turnMid: (m, act) => `前方 ${m} 公尺，記得${act}喔，不要走過頭啦！`,
+    turnNow: (act, nextAct) => `就是現在！${act}${nextAct ? `，轉完馬上接著${nextAct}喔` : ''}！`,
+    arriveSoon: (m, act) => `哇！前面 ${m} 公尺就要${act}囉！`,
+    speedCam: (limit, over) =>
+      over
+        ? `嗚哇超速了啦！前面測速限速 ${limit}，快踩煞車不然荷包要哭哭囉！`
+        : `小心喔，前面有測速相機，限速 ${limit} 公里！`
+  },
+  cartoon_pixie: {
+    label: '⚡ 萌系元氣小精靈',
+    prefersMale: false,
+    rate: 1.13,
+    pitch: 1.56,
+    preview: '元氣滿滿出發啾！前方 200 公尺要右轉囉，主人開得超棒的，前面有測速別超速捏！',
+    startNav: (name, mins, firstSuffix) =>
+      `元氣滿滿出發啾！帶你去${name}，預計 ${mins} 分鐘，一起開心兜風吧！${firstSuffix || ''}`,
+    turnFar: (m, act) => `主人注意喔，前面 ${m} 公尺準備${act}捏，慢慢換車道就好！`,
+    turnMid: (m, act) => `前面 ${m} 公尺要${act}囉，開得超穩的！`,
+    turnNow: (act, nextAct) => `到路口囉，快快${act}${nextAct ? `，轉過去馬上要${nextAct}捏` : ''}啾！`,
+    arriveSoon: (m, act) => `耶！前面 ${m} 公尺就${act}啦，辛苦主人囉！`,
+    speedCam: (limit, over) =>
+      over
+        ? `呀！超速了超速了！前面限速 ${limit} 公里，主人快減速不要被拍醜照捏！`
+        : `前面有照相機在看喔，限速 ${limit} 公里捏！`
+  },
+  cartoon_pirate: {
+    label: '🏴‍☠️ 熱血海賊船長',
+    prefersMale: true,
+    rate: 1.15,
+    pitch: 1.12,
+    preview: '全速前進！朝著目的地出航啦！前方 200 公尺右轉，前方有測速埋伏，收一下油門！',
+    startNav: (name, mins, firstSuffix) =>
+      `全速前進！航向${name}出航啦，預計 ${mins} 分鐘抵達寶藏終點！${firstSuffix || ''}`,
+    turnFar: (m, act) => `瞭望注意！前方 ${m} 公尺準備${act}，抓穩舵盤！`,
+    turnMid: (m, act) => `前方 ${m} 公尺，準備轉舵，${act}！`,
+    turnNow: (act, nextAct) => `滿舵！立刻${act}${nextAct ? `，轉完立刻接著${nextAct}` : ''}！`,
+    arriveSoon: (m, act) => `發現終點！前方 ${m} 公尺${act}！`,
+    speedCam: (limit, over) =>
+      over ? `警告！前方有測速埋伏，限速 ${limit}，快降帆減速！` : `前方發現測速點，限速 ${limit} 公里，保持警戒！`
+  },
+  taiwan_uncle: {
+    label: '😎 台味熱情大叔',
+    prefersMale: true,
+    rate: 1.0,
+    pitch: 0.84,
+    preview: '少年仔出發囉！免緊張，前面 200 公尺給它右轉進去，卡緊減速喔，前面有照相機在顧啦！',
+    startNav: (name, mins, firstSuffix) =>
+      `少年仔出發囉！要去${name}對吧，大概 ${mins} 分鐘就到，順順開免緊張！${firstSuffix || ''}`,
+    turnFar: (m, act) => `頭家，前面 ${m} 公尺差不多要準備${act}囉，先打方向燈嘿！`,
+    turnMid: (m, act) => `前面 ${m} 公尺就到路口了，準備給它${act}！`,
+    turnNow: (act, nextAct) => `到了到了，這條給它${act}${nextAct ? `，轉過去馬上擱要${nextAct}喔` : ''}！`,
+    arriveSoon: (m, act) => `快到囉！前面 ${m} 公尺就要${act}，慢慢靠邊找車位嘿！`,
+    speedCam: (limit, over) =>
+      over
+        ? `哎唷喂呀開太快了！前面限速 ${limit}，卡緊放油門，別跟政府繳學費啦！`
+        : `前面有照相機喔，限速 ${limit} 公里，顧好油門嘿！`
+  }
+};
+
 const state = {
   vehicle: { lat: 25.0365, lon: 121.5645, heading: 25 },
   selectedCity: 'Taipei',
   carIcon: localStorage.getItem('waterdrop.carIcon') || 'xc60',
+  voicePack: localStorage.getItem('bluebird.voicePack') || 'amap_classic',
   mapTheme: localStorage.getItem('waterdrop.mapTheme') || 'dark',
   is3DEnabled: true,
   speedKmh: 58,
@@ -421,7 +521,25 @@ function restorePreferences() {
   document.getElementById('tdxClientId').value = localStorage.getItem('driveguard.tdx.id') || '';
   document.getElementById('tdxClientSecret').value = localStorage.getItem('driveguard.tdx.secret') || '';
   document.getElementById('carIconSelect').value = state.carIcon;
+  const vpSel = document.getElementById('voicePackSelect');
+  if (vpSel) vpSel.value = VOICE_PACKS[state.voicePack] ? state.voicePack : 'amap_classic';
   document.getElementById('btnMapTheme').textContent = state.mapTheme === 'day' ? '☀️ 日間 3D' : '🌙 夜視 3D';
+}
+
+function getActiveVoicePack() {
+  return VOICE_PACKS[state.voicePack] || VOICE_PACKS.amap_classic;
+}
+
+function setVoicePack(packKey, speakPreview = true) {
+  state.voicePack = VOICE_PACKS[packKey] ? packKey : 'amap_classic';
+  localStorage.setItem('bluebird.voicePack', state.voicePack);
+  const sel = document.getElementById('voicePackSelect');
+  if (sel) sel.value = state.voicePack;
+  const pack = getActiveVoicePack();
+  logEvent('VoicePack', `Switched voice mode -> ${pack.label} (pitch ${pack.pitch}, rate ${pack.rate})`);
+  if (speakPreview) {
+    speakZH(pack.preview, state.voicePack, true);
+  }
 }
 
 function setCarIconStyle(iconKey) {
@@ -605,12 +723,36 @@ function logEvent(source, message) {
   while (el.children.length > 30) el.removeChild(el.lastChild);
 }
 
-function speakZH(text) {
-  if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+function pickBrowserChineseVoice(prefersMale) {
+  const voices = window.speechSynthesis?.getVoices?.() || [];
+  const twVoices = voices.filter((v) => /zh[-_]tw/i.test(v.lang));
+  const zhVoices = twVoices.length ? twVoices : voices.filter((v) => /^zh/i.test(v.lang));
+  if (!zhVoices.length) return { voice: null, matchedMale: false };
+
+  const maleRegex = /(yunjhe|yunxi|yunyang|zhiwei|male|男|danny|kangkang|li-?mu)/i;
+  const femaleRegex = /(hsiaoyu|hsiaochen|meijia|xiaoxiao|hanhan|female|女|tingting|yating)/i;
+
+  if (prefersMale) {
+    const male = zhVoices.find((v) => maleRegex.test(v.name));
+    if (male) return { voice: male, matchedMale: true };
+  } else {
+    const female = zhVoices.find((v) => femaleRegex.test(v.name));
+    if (female) return { voice: female, matchedMale: false };
+  }
+  return { voice: zhVoices[0], matchedMale: false };
+}
+
+function speakZH(text, overridePackKey = null, forceEvenIfMuted = false) {
+  if ((!state.voiceEnabled && !forceEvenIfMuted) || !('speechSynthesis' in window)) return;
+  const pack = VOICE_PACKS[overridePackKey || state.voicePack] || VOICE_PACKS.amap_classic;
+  const { voice, matchedMale } = pickBrowserChineseVoice(pack.prefersMale);
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'zh-TW';
-  u.rate = 1.05;
+  u.lang = voice?.lang || 'zh-TW';
+  if (voice) u.voice = voice;
+  u.rate = pack.rate;
+  // If browser already picked a native male voice, keep pitch closer to natural range
+  u.pitch = pack.prefersMale && matchedMale ? Math.min(1.15, pack.pitch + 0.14) : pack.pitch;
   window.speechSynthesis.speak(u);
 }
 
@@ -1166,14 +1308,15 @@ function indexActiveRouteSteps(routeObj, fallbackName) {
 
 function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
   if (!state.voiceEnabled || !curNode) return;
+  const pack = getActiveVoicePack();
   const spoken = (state.announcedTurnStages[curNode.index] = state.announcedTurnStages[curNode.index] || {});
 
   if (curNode.info.isArrive) {
     if (distToTurn <= 160 && distToTurn >= 50 && !spoken.arrive150) {
       spoken.arrive150 = true;
       const d = roundMetersForTurnSpeech(distToTurn);
-      const msg = `前方 ${d} 公尺即將${curNode.info.action}。`;
-      logEvent('TurnPreAlert', `[150m 抵達預報] ${msg}`);
+      const msg = pack.arriveSoon(d, curNode.info.action);
+      logEvent('TurnPreAlert', `[150m 抵達預報 · ${pack.label}] ${msg}`);
       speakZH(msg);
     }
     return;
@@ -1187,12 +1330,12 @@ function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
       spoken.far500 = true;
       spoken.mid200 = true;
       spoken.now50 = true;
-      let msg = `即將${curNode.info.action}`;
-      if (nextNode && !nextNode.info.isArrive && nextNode.info.isTurn && nextNode.routeDist - curNode.routeDist <= 160) {
-        msg += `，轉彎後隨即${nextNode.info.action}`;
-      }
-      msg += '。';
-      logEvent('TurnPreAlert', `[50m 臨近轉彎] ${msg}`);
+      const nextAct =
+        nextNode && !nextNode.info.isArrive && nextNode.info.isTurn && nextNode.routeDist - curNode.routeDist <= 160
+          ? nextNode.info.action
+          : null;
+      const msg = pack.turnNow(curNode.info.action, nextAct);
+      logEvent('TurnPreAlert', `[50m 臨近轉彎 · ${pack.label}] ${msg}`);
       speakZH(msg);
     }
     return;
@@ -1204,8 +1347,8 @@ function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
       spoken.far500 = true;
       spoken.mid200 = true;
       const d = roundMetersForTurnSpeech(distToTurn);
-      const msg = `前方 ${d} 公尺，${curNode.info.action}。`;
-      logEvent('TurnPreAlert', `[200m 變道預報] ${msg}`);
+      const msg = pack.turnMid(d, curNode.info.action);
+      logEvent('TurnPreAlert', `[200m 變道預報 · ${pack.label}] ${msg}`);
       speakZH(msg);
     }
     return;
@@ -1217,8 +1360,8 @@ function evaluateWebTurnPreAnnouncement(curNode, nextNode, distToTurn) {
     if (shouldFar && !spoken.far500) {
       spoken.far500 = true;
       const d = roundMetersForTurnSpeech(distToTurn);
-      const msg = `前方 ${d} 公尺，請準備${curNode.info.action}。`;
-      logEvent('TurnPreAlert', `[500m 提前預報] ${msg}`);
+      const msg = pack.turnFar(d, curNode.info.action);
+      logEvent('TurnPreAlert', `[500m 提前預報 · ${pack.label}] ${msg}`);
       speakZH(msg);
     }
   }
@@ -1458,12 +1601,13 @@ function startNavigation(poi) {
   updateNavigationHUD(false);
   logEvent('CPNavigationSession', `Bluebird 3D Navigation started -> ${poi.name} (${state.routeIndexedSteps.length} turn nodes)`);
   const mins = Math.max(1, Math.round((state.activeRoute?.totalDuration || 240) / 60));
-  let intro = `青鳥地圖開始 3D 導航，前往${poi.name}，全程約 ${mins} 分鐘。`;
+  const pack = getActiveVoicePack();
   const firstNode = state.routeIndexedSteps[0];
+  let firstSuffix = '';
   if (firstNode && firstNode.info.isTurn && firstNode.routeDist >= 40 && firstNode.routeDist <= 800) {
-    intro += `前方 ${roundMetersForTurnSpeech(firstNode.routeDist)} 公尺，${firstNode.info.action}。`;
+    firstSuffix = pack.turnMid(roundMetersForTurnSpeech(firstNode.routeDist), firstNode.info.action);
   }
-  speakZH(intro);
+  speakZH(pack.startNav(poi.name, mins, firstSuffix));
 }
 
 function stopNavigation() {
@@ -1673,10 +1817,8 @@ function showNavigationAlert(poi, distanceMeters, isOverspeeding, forceSpeak = f
     logEvent('CPMapTemplate', `present(SpeedLimit: ${titleEl.textContent} / ${distanceMeters}m)`);
     if (poi.category === 'speed_camera') {
       const limit = poi.speedLimit || 50;
-      const msg = isOverspeeding
-        ? `前方測速，限速 ${limit} 公里，您已超速，請減速慢行。`
-        : `前方測速，限速 ${limit} 公里。`;
-      speakZH(msg);
+      const pack = getActiveVoicePack();
+      speakZH(pack.speedCam(limit, isOverspeeding));
     } else {
       speakZH(`前方路況提醒，${poi.name}`);
     }
@@ -1950,6 +2092,12 @@ function bindEvents() {
   };
 
   document.getElementById('carIconSelect').onchange = (e) => setCarIconStyle(e.target.value);
+  document.getElementById('voicePackSelect').onchange = (e) => setVoicePack(e.target.value, true);
+  document.getElementById('btnPreviewVoice').onclick = () => {
+    const pack = getActiveVoicePack();
+    logEvent('VoicePack', `Preview -> ${pack.label}`);
+    speakZH(pack.preview, state.voicePack, true);
+  };
   document.getElementById('btnMapTheme').onclick = toggleMapTheme;
 
   document.getElementById('citySelect').onchange = (e) => {

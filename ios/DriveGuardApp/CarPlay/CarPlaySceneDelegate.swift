@@ -71,6 +71,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             self?.presentSearchTemplate()
         }
 
+        let voiceButton = CPBarButton(title: "語音包") { [weak self] _ in
+            self?.presentVoicePackList()
+        }
+
         let simButton = CPBarButton(title: AppState.shared.isSimulatingDrive ? "停模擬" : "模擬行駛") { [weak self] _ in
             LocationManager.shared.toggleSimulatedDrive()
             if let template = self?.rootMapTemplate {
@@ -79,7 +83,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
 
         mapTemplate.leadingNavigationBarButtons = [menuButton, searchButton]
-        mapTemplate.trailingNavigationBarButtons = [simButton]
+        mapTemplate.trailingNavigationBarButtons = [voiceButton, simButton]
 
         let overviewBtn = CPMapButton { [weak self] _ in
             self?.mapViewController?.toggleRouteOverview()
@@ -196,6 +200,16 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func presentFavoritesList() {
         let list = CarPlayTemplateBuilder.makeFavoritesListTemplate { [weak self] poi in
             self?.handleSelectedPOI(poi)
+        }
+        interfaceController?.pushTemplate(list, animated: true, completion: nil)
+    }
+
+    private func presentVoicePackList() {
+        let list = CarPlayTemplateBuilder.makeVoicePackListTemplate { [weak self] pack in
+            AppState.shared.voicePackStyle = pack
+            AppState.shared.voiceAlertsEnabled = true
+            SpeedAlertEngine.shared.previewVoicePack(pack)
+            self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
         }
         interfaceController?.pushTemplate(list, animated: true, completion: nil)
     }

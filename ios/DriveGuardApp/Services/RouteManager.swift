@@ -194,13 +194,22 @@ final class RouteManager {
 
         if state.voiceAlertsEnabled {
             let mins = max(1, Int((route.expectedTravelTime / 60).rounded()))
-            var startSpeech = "青鳥地圖開始導航，前往\(destination.name)，含即時路況預計 \(mins) 分鐘。"
+            let pack = state.voicePackStyle
+            var firstSuffix: String? = nil
             if state.turnVoiceAlertsEnabled, let firstTurn = indexedSteps.first, firstTurn.direction != .arrive {
                 let d = Int(firstTurn.maneuverRouteMeters.rounded())
                 if d >= 50 && d <= 800 {
-                    startSpeech += "前方 \(roundMetersForSpeech(Double(d))) 公尺，\(cleanSpokenInstruction(firstTurn.instruction))。"
+                    firstSuffix = pack.turnMidScript(
+                        meters: roundMetersForSpeech(Double(d)),
+                        instruction: cleanSpokenInstruction(firstTurn.instruction)
+                    )
                 }
             }
+            let startSpeech = pack.startNavigationScript(
+                destination: destination.name,
+                minutes: mins,
+                firstTurnSuffix: firstSuffix
+            )
             SpeedAlertEngine.shared.speak(text: startSpeech, interrupt: true)
         }
     }
@@ -294,7 +303,8 @@ final class RouteManager {
 
         if state.remainingDistanceMeters < 38 || directMeters < 38 {
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: "已抵達目的地\(dest.name)，導航結束。", interrupt: true)
+                let msg = state.voicePackStyle.arrivedScript(destination: dest.name)
+                SpeedAlertEngine.shared.speak(text: msg, interrupt: true)
             }
             stopNavigation()
             return
@@ -554,6 +564,7 @@ final class RouteManager {
         nextStep: IndexedRouteStep?,
         distanceToTurn: CLLocationDistance
     ) {
+        let pack = AppState.shared.voicePackStyle
         var spoken = announcedStagesByStep[current.index] ?? []
         let spokenAction = cleanSpokenInstruction(current.instruction)
 
@@ -563,7 +574,8 @@ final class RouteManager {
                 spoken.insert(.arrive150)
                 announcedStagesByStep[current.index] = spoken
                 let d = roundMetersForSpeech(distanceToTurn)
-                SpeedAlertEngine.shared.speak(text: "前方 \(d) 公尺即將\(spokenAction)。", interrupt: false)
+                let destName = AppState.shared.selectedDestination?.name ?? spokenAction
+                SpeedAlertEngine.shared.speak(text: pack.arriveSoonScript(meters: d, destination: destName), interrupt: false)
             }
             return
         }
@@ -573,13 +585,15 @@ final class RouteManager {
             if !spoken.contains(.now50) {
                 spoken.formUnion([.far500, .mid200, .now50])
                 announcedStagesByStep[current.index] = spoken
-                var msg = "即將\(spokenAction)"
+                let immediateNext: String?
                 if let next = nextStep,
                    next.direction != .arrive,
                    (next.maneuverRouteMeters - current.maneuverRouteMeters) <= 160 {
-                    msg += "，轉彎後隨即\(cleanSpokenInstruction(next.instruction))"
+                    immediateNext = cleanSpokenInstruction(next.instruction)
+                } else {
+                    immediateNext = nil
                 }
-                msg += "。"
+                let msg = pack.turnNowScript(instruction: spokenAction, immediateNext: immediateNext)
                 SpeedAlertEngine.shared.speak(text: msg, interrupt: true)
             }
             return
@@ -591,7 +605,7 @@ final class RouteManager {
                 spoken.formUnion([.far500, .mid200])
                 announcedStagesByStep[current.index] = spoken
                 let d = roundMetersForSpeech(distanceToTurn)
-                SpeedAlertEngine.shared.speak(text: "前方 \(d) 公尺，\(spokenAction)。", interrupt: false)
+                SpeedAlertEngine.shared.speak(text: pack.turnMidScript(meters: d, instruction: spokenAction), interrupt: false)
             }
             return
         }
@@ -605,7 +619,7 @@ final class RouteManager {
                 spoken.insert(.far500)
                 announcedStagesByStep[current.index] = spoken
                 let d = roundMetersForSpeech(distanceToTurn)
-                SpeedAlertEngine.shared.speak(text: "前方 \(d) 公尺，請準備\(spokenAction)。", interrupt: false)
+                SpeedAlertEngine.shared.speak(text: pack.turnFarScript(meters: d, instruction: spokenAction), interrupt: false)
             }
         }
     }
@@ -644,7 +658,7 @@ final class RouteManager {
             onRouteUpdated?(newBest, destination)
 
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: "您已偏離路線，已為您重新規劃最佳路線。", interrupt: true)
+                SpeedAlertEngine.shared.speak(text: state.voicePackStyle.rerouteScript(), interrupt: true)
             }
         } catch {
             // Keep existing route if network temporarily drops
@@ -679,7 +693,7 @@ final class RouteManager {
             onFasterRouteSuggested?(suggestion)
 
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: "前方路況變化，發現更省時路線，可節省約 \(savedMins) 分鐘，點擊即可切換。", interrupt: false)
+                SpeedAlertEngine.shared.speak(text: state.voicePackStyle.fasterRouteScript(savedMinutes: savedMins), interrupt: false)
             }
         }
     }

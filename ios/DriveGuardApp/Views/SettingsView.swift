@@ -86,8 +86,21 @@ struct SettingsView: View {
                     Toggle("途中每 3 分鐘自動偵測更省時避塞路線", isOn: $state.dynamicTrafficCheckEnabled)
                 }
 
-                Section("測速與語音預警") {
+                Section("導航語音包與測速預警（高德風／卡通人物）") {
                     Toggle("中文語音播報警示", isOn: $state.voiceAlertsEnabled)
+                    Picker("語音角色模式", selection: $state.voicePackStyle) {
+                        ForEach(VoicePackStyle.allCases) { pack in
+                            Text(pack.displayName).tag(pack)
+                        }
+                    }
+                    Text(state.voicePackStyle.shortDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        SpeedAlertEngine.shared.previewVoicePack(state.voicePackStyle)
+                    } label: {
+                        Label("試聽目前語音包（\(state.voicePackStyle.displayName)）", systemImage: "speaker.wave.2.fill")
+                    }
                     Toggle("路口轉彎三段式語音預報（500 / 200 / 50m）", isOn: $state.turnVoiceAlertsEnabled)
                     VStack(alignment: .leading) {
                         Text("測速提前預警距離：\(Int(state.alertDistanceMeters)) 公尺")
