@@ -210,7 +210,7 @@ final class RouteManager {
                 minutes: mins,
                 firstTurnSuffix: firstSuffix
             )
-            SpeedAlertEngine.shared.speak(text: startSpeech, interrupt: true, category: .turnGuidance)
+            SpeedAlertEngine.shared.speak(text: startSpeech, interrupt: true, category: .turnGuidance, customCueSlot: .start)
         }
     }
 
@@ -240,6 +240,11 @@ final class RouteManager {
     }
 
     func stopNavigation() {
+        stopNavigationWithoutStoppingArrivalSpeech()
+        SpeedAlertEngine.shared.stopSpeaking()
+    }
+
+    private func stopNavigationWithoutStoppingArrivalSpeech() {
         let state = AppState.shared
         state.isNavigating = false
         state.isRerouting = false
@@ -304,9 +309,9 @@ final class RouteManager {
         if state.remainingDistanceMeters < 38 || directMeters < 38 {
             if state.voiceAlertsEnabled {
                 let msg = state.voicePackStyle.arrivedScript(destination: dest.name)
-                SpeedAlertEngine.shared.speak(text: msg, interrupt: true)
+                SpeedAlertEngine.shared.speak(text: msg, interrupt: true, category: .roadAlert, customCueSlot: .arrived)
             }
-            stopNavigation()
+            stopNavigationWithoutStoppingArrivalSpeech()
             return
         }
 
@@ -602,7 +607,8 @@ final class RouteManager {
                     text: msg,
                     interrupt: true,
                     category: .turnGuidance,
-                    playChime: AppState.shared.chimeBeforeAlert
+                    playChime: AppState.shared.chimeBeforeAlert,
+                    customCueSlot: .turn50
                 )
             }
             return
@@ -617,7 +623,8 @@ final class RouteManager {
                 SpeedAlertEngine.shared.speak(
                     text: pack.turnMidScript(meters: d, instruction: spokenAction),
                     interrupt: false,
-                    category: .turnGuidance
+                    category: .turnGuidance,
+                    customCueSlot: .turn200
                 )
             }
             return
@@ -635,7 +642,8 @@ final class RouteManager {
                 SpeedAlertEngine.shared.speak(
                     text: pack.turnFarScript(meters: d, instruction: spokenAction),
                     interrupt: false,
-                    category: .turnGuidance
+                    category: .turnGuidance,
+                    customCueSlot: .turn500
                 )
             }
         }
@@ -675,7 +683,7 @@ final class RouteManager {
             onRouteUpdated?(newBest, destination)
 
             if state.voiceAlertsEnabled {
-                SpeedAlertEngine.shared.speak(text: state.voicePackStyle.rerouteScript(), interrupt: true)
+                SpeedAlertEngine.shared.speak(text: state.voicePackStyle.rerouteScript(), interrupt: true, category: .roadAlert, customCueSlot: .reroute)
             }
         } catch {
             // Keep existing route if network temporarily drops

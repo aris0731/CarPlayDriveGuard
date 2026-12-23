@@ -1,8 +1,10 @@
 import MapKit
 import SwiftUI
+import UIKit
 
 struct PhoneRootView: View {
     @ObservedObject private var state = AppState.shared
+    @FocusState private var isSearchFocused: Bool
     @State private var selectedTab: POICategory = .parking
     @State private var showSettings = false
     @State private var showFavorites = false
@@ -34,6 +36,14 @@ struct PhoneRootView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
+                .onDisappear {
+                    SpeedAlertEngine.shared.stopSpeaking()
+                }
+        }
+        .onChange(of: showSettings) { _, isOpen in
+            if !isOpen {
+                SpeedAlertEngine.shared.stopSpeaking()
+            }
         }
         .sheet(isPresented: $showFavorites) {
             favoritesSheetView
@@ -123,20 +133,28 @@ struct PhoneRootView: View {
         }
     }
 
+    private func dismissKeyboard() {
+        isSearchFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     private var searchBar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                 TextField("搜尋目的地（如：台北 101、台中高鐵、停車場）", text: $searchText)
+                    .focused($isSearchFocused)
                     .submitLabel(.search)
                     .onSubmit {
+                        dismissKeyboard()
                         Task { await performPlaceSearch() }
                     }
-                if !searchText.isEmpty {
+                if !searchText.isEmpty || isSearchFocused {
                     Button {
                         searchText = ""
                         searchResults = []
+                        dismissKeyboard()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
@@ -148,6 +166,7 @@ struct PhoneRootView: View {
             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
 
             Button(isSearching ? "搜尋中" : "搜尋") {
+                dismissKeyboard()
                 Task { await performPlaceSearch() }
             }
             .buttonStyle(.borderedProminent)
@@ -296,6 +315,9 @@ struct PhoneRootView: View {
             }
             .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .including([.parking, .evCharger, .gasStation]), showsTraffic: true))
             .frame(height: 255)
+            .onTapGesture {
+                dismissKeyboard()
+            }
 
             VStack(alignment: .trailing, spacing: 6) {
                 VStack(alignment: .trailing, spacing: 2) {
@@ -354,8 +376,12 @@ struct PhoneRootView: View {
                 }
                 Spacer()
                 Button("取消") {
+                    SpeedAlertEngine.shared.stopSpeaking()
                     previewPOI = nil
                     previewRoute = nil
+                    state.candidateRoutes = []
+                    state.activeRoute = nil
+                    state.selectedDestination = nil
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -910,13 +936,24 @@ struct PhoneRootView: View {
 
     private var searchResultList: some View {
         List {
-            Section("搜尋結果（點擊開始高德 3D 導航）") {
+            Section {
                 ForEach(searchResults) { poi in
                     poiRow(poi)
+                }
+            } header: {
+                HStack {
+                    Text("搜尋結果（點擊開始高德 3D 導航）")
+                    Spacer()
+                    Button("關閉") {
+                        searchResults = []
+                        dismissKeyboard()
+                    }
+                    .font(.caption.weight(.semibold))
                 }
             }
         }
         .listStyle(.plain)
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private var poiList: some View {
@@ -924,6 +961,7 @@ struct PhoneRootView: View {
             poiRow(poi)
         }
         .listStyle(.plain)
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private func poiRow(_ poi: POIItem) -> some View {
@@ -1067,6 +1105,7 @@ struct PhoneRootView: View {
     }
 
     private func planAndPreviewRoute(to poi: POIItem) async {
+        dismissKeyboard()
         isCalculatingRoute = true
         defer { isCalculatingRoute = false }
         do {
@@ -1074,6 +1113,7 @@ struct PhoneRootView: View {
             previewPOI = poi
             previewRoute = routes.first
             searchResults = []
+            searchText = ""
             if let first = routes.first {
                 cameraPosition = .rect(first.polyline.boundingMapRect)
             }

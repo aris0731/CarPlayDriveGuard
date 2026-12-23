@@ -61,6 +61,7 @@ final class LocationManager: NSObject, ObservableObject {
         simTimer?.invalidate()
         simTimer = nil
         AppState.shared.isSimulatingDrive = false
+        SpeedAlertEngine.shared.stopSpeaking()
     }
 
     func toggleSimulatedDrive() {

@@ -52,6 +52,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         didDisconnect interfaceController: CPInterfaceController,
         from window: CPWindow
     ) {
+        SpeedAlertEngine.shared.stopSpeaking()
         navigationSession?.cancelTrip()
         navigationSession = nil
         self.interfaceController = nil
@@ -474,6 +475,7 @@ extension CarPlaySceneDelegate: CPMapTemplateDelegate {
     }
 
     func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) {
+        SpeedAlertEngine.shared.stopSpeaking()
         navigationSession?.cancelTrip()
         navigationSession = nil
         activeTrip = nil

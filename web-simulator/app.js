@@ -244,6 +244,21 @@ const VOICE_PACKS = {
     speedCam: (limit, over) =>
       over ? `注意，前方有測速，限速 ${limit} 公里，目前超速了，請收油門減速。` : `前方有測速照相，限速 ${limit} 公里。`
   },
+  custom_audio: {
+    label: '🎵 自訂原聲語音包（MP3）',
+    prefersMale: false,
+    rate: 1.04,
+    pitch: 1.04,
+    preview: '請點「匯入原聲 MP3」載入您的小新或角色音檔，就能直接播放真實原聲。',
+    startNav: (name, mins, firstSuffix) =>
+      `青鳥地圖開始 3D 導航，前往${name}，全程約 ${mins} 分鐘。${firstSuffix || ''}`,
+    turnFar: (m, act) => `前方 ${m} 公尺，請準備${act}。`,
+    turnMid: (m, act) => `前方 ${m} 公尺，${act}。`,
+    turnNow: (act, nextAct) => `即將${act}${nextAct ? `，轉彎後隨即${nextAct}` : ''}。`,
+    arriveSoon: (m, act) => `前方 ${m} 公尺即將${act}。`,
+    speedCam: (limit, over) =>
+      over ? `前方測速，限速 ${limit} 公里，您已超速，請減速慢行。` : `前方測速，限速 ${limit} 公里。`
+  },
   cartoon_shinchan: {
     label: '🖍️ 調皮小新（動感卡通）',
     prefersMale: false,
@@ -820,16 +835,60 @@ function pickBrowserChineseVoice(prefersMale) {
   return { voice: zhVoices[0], matchedMale: false };
 }
 
+let customAudioObjectUrl = null;
+let activeCustomAudioEl = null;
+let isPreviewSpeaking = false;
+
+function updatePreviewButtonUI() {
+  const btn = document.getElementById('btnPreviewVoice');
+  if (btn) btn.textContent = isPreviewSpeaking ? '⏹ 停止試聽' : '🔊 試聽';
+}
+
+function stopAllSpeech() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  if (activeCustomAudioEl) {
+    activeCustomAudioEl.pause();
+    activeCustomAudioEl.currentTime = 0;
+    activeCustomAudioEl = null;
+  }
+  isPreviewSpeaking = false;
+  updatePreviewButtonUI();
+}
+
 function speakZH(text, overridePackKey = null, forceEvenIfMuted = false, category = 'road_alert', withChime = false) {
-  if (!('speechSynthesis' in window)) return;
+  const packKey = overridePackKey || state.voicePack;
   if (!forceEvenIfMuted) {
     if (state.guidanceMode === 'muted') return;
     if (category === 'turn' && state.guidanceMode !== 'detailed') return;
   }
-  const pack = VOICE_PACKS[overridePackKey || state.voicePack] || VOICE_PACKS.amap_classic;
+
+  // If user imported a real local MP3/WAV/M4A file under custom_audio, play it!
+  if (packKey === 'custom_audio' && customAudioObjectUrl) {
+    stopAllSpeech();
+    if (withChime) playNavAlertChime();
+    const audio = new Audio(customAudioObjectUrl);
+    audio.volume = state.audioVolume === 'softer' ? 0.58 : state.audioVolume === 'normal' ? 0.84 : 1.0;
+    activeCustomAudioEl = audio;
+    if (category === 'preview') {
+      isPreviewSpeaking = true;
+      updatePreviewButtonUI();
+    }
+    audio.onended = () => {
+      activeCustomAudioEl = null;
+      isPreviewSpeaking = false;
+      updatePreviewButtonUI();
+    };
+    audio.play().catch(() => {});
+    return;
+  }
+
+  if (!('speechSynthesis' in window)) return;
+  const pack = VOICE_PACKS[packKey] || VOICE_PACKS.amap_classic;
   const { voice, matchedMale } = pickBrowserChineseVoice(pack.prefersMale);
   if (withChime) playNavAlertChime();
-  window.speechSynthesis.cancel();
+  stopAllSpeech();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = voice?.lang || 'zh-TW';
   if (voice) u.voice = voice;
@@ -837,6 +896,18 @@ function speakZH(text, overridePackKey = null, forceEvenIfMuted = false, categor
   u.volume = state.audioVolume === 'softer' ? 0.58 : state.audioVolume === 'normal' ? 0.84 : 1.0;
   // If browser already picked a native male voice, keep pitch closer to natural range
   u.pitch = pack.prefersMale && matchedMale ? Math.min(1.15, pack.pitch + 0.14) : pack.pitch;
+  if (category === 'preview') {
+    isPreviewSpeaking = true;
+    updatePreviewButtonUI();
+  }
+  u.onend = () => {
+    isPreviewSpeaking = false;
+    updatePreviewButtonUI();
+  };
+  u.onerror = () => {
+    isPreviewSpeaking = false;
+    updatePreviewButtonUI();
+  };
   if (withChime) {
     setTimeout(() => window.speechSynthesis.speak(u), 150);
   } else {
@@ -1217,6 +1288,7 @@ function renderTemplateStack() {
     form.onsubmit = (e) => {
       e.preventDefault();
       clearTimeout(debounceTimer);
+      input.blur();
       top.query = input.value;
       runSearch(top.query, true);
     };
@@ -2127,6 +2199,7 @@ function bindEvents() {
     if (state.previewPOI) startNavigation(state.previewPOI);
   };
   document.getElementById('btnCancelPreview').onclick = () => {
+    stopAllSpeech();
     state.previewPOI = null;
     document.getElementById('tripPreviewCard').classList.add('hidden');
     if (!state.navDestination) {
@@ -2134,7 +2207,10 @@ function bindEvents() {
       state.activeRoute = null;
     }
   };
-  document.getElementById('btnStopNav').onclick = stopNavigation;
+  document.getElementById('btnStopNav').onclick = () => {
+    stopAllSpeech();
+    stopNavigation();
+  };
   document.getElementById('btnToggleOverview').onclick = toggleOverviewMode;
   document.getElementById('btnAlongParking').onclick = () => {
     state.templateStack = [{ type: 'grid' }];
@@ -2201,9 +2277,25 @@ function bindEvents() {
     logEvent('AudioMode', `Pre-alert chime = ${state.chimeEnabled}`);
   };
   document.getElementById('btnPreviewVoice').onclick = () => {
+    if (isPreviewSpeaking) {
+      stopAllSpeech();
+      return;
+    }
     const pack = getActiveVoicePack();
     logEvent('VoicePack', `Preview -> ${pack.label}`);
     speakZH(pack.preview, state.voicePack, true, 'preview', state.chimeEnabled);
+  };
+  document.getElementById('btnImportCustomVoice').onclick = () => {
+    document.getElementById('customAudioFileInput').click();
+  };
+  document.getElementById('customAudioFileInput').onchange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (customAudioObjectUrl) URL.revokeObjectURL(customAudioObjectUrl);
+    customAudioObjectUrl = URL.createObjectURL(file);
+    setVoicePack('custom_audio', false);
+    logEvent('CustomVoicePack', `Imported local audio file: ${file.name}`);
+    speakZH('', 'custom_audio', true, 'preview', false);
   };
   document.getElementById('btnMapTheme').onclick = toggleMapTheme;
 

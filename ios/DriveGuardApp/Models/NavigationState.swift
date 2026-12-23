@@ -41,6 +41,7 @@ enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
 enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
     case amapClassic = "amap_classic"
     case calmMale = "calm_male"
+    case customAudio = "custom_audio"
     case shinChan = "cartoon_shinchan"
     case robotCat = "cartoon_robotcat"
     case animePixie = "cartoon_pixie"
@@ -53,10 +54,11 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "🗺️ 高德經典女聲（預設）"
         case .calmMale: return "🎙️ 沉穩男聲領航"
-        case .shinChan: return "🖍️ 調皮小新（動感卡通）"
-        case .robotCat: return "🤖 哆啦萬能機器貓（卡通）"
-        case .animePixie: return "⚡ 萌系元氣小精靈（卡通）"
-        case .pirateCaptain: return "🏴‍☠️ 熱血海賊船長（卡通）"
+        case .customAudio: return "🎵 自訂原聲語音包（匯入 MP3/M4A）"
+        case .shinChan: return "🖍️ 調皮小新台詞（系統語音模擬）"
+        case .robotCat: return "🤖 哆啦萬能機器貓（系統語音模擬）"
+        case .animePixie: return "⚡ 萌系元氣小精靈（系統語音模擬）"
+        case .pirateCaptain: return "🏴‍☠️ 熱血海賊船長（系統語音模擬）"
         case .taiwanUncle: return "😎 台味熱情大叔"
         }
     }
@@ -65,10 +67,11 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic: return "俐落精準的高德風標準播報"
         case .calmMale: return "低沉穩重的男聲副駕駛風格"
-        case .shinChan: return "喔呼呼～動感光波調皮五歲小男孩風格"
-        case .robotCat: return "活潑可愛的未來百寶袋機器貓口吻"
-        case .animePixie: return "高甜軟萌的動漫元氣加油語氣"
-        case .pirateCaptain: return "熱血冒險的少年動漫船長風格"
+        case .customAudio: return "播放您自行匯入的真實 MP3/M4A 角色音檔（可匯入真實小新語音檔），未設定槽位自動補播系統語音"
+        case .shinChan: return "小新專屬喔呼呼台詞（註：iOS 內建系統語音調音，非原版配音員原聲；欲聽真實原聲請用「自訂原聲語音包」）"
+        case .robotCat: return "活潑可愛的未來百寶袋機器貓台詞（系統語音模擬）"
+        case .animePixie: return "高甜軟萌的動漫元氣加油台詞（系統語音模擬）"
+        case .pirateCaptain: return "熱血冒險的少年動漫船長台詞（系統語音模擬）"
         case .taiwanUncle: return "親切接地氣的台灣老司機語氣"
         }
     }
@@ -82,7 +85,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
 
     var rateMultiplier: Float {
         switch self {
-        case .amapClassic: return 1.02
+        case .amapClassic, .customAudio: return 1.02
         case .calmMale: return 0.96
         case .shinChan: return 0.93
         case .robotCat: return 1.07
@@ -95,7 +98,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
     /// Pitch tuned automatically depending on whether a native male zh-TW voice is installed.
     func pitchMultiplier(matchedNativeMale: Bool) -> Float {
         switch self {
-        case .amapClassic: return 1.04
+        case .amapClassic, .customAudio: return 1.04
         case .calmMale: return matchedNativeMale ? 0.94 : 0.76
         case .shinChan: return 1.22
         case .robotCat: return 1.34
@@ -109,6 +112,8 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .amapClassic:
             return "青鳥地圖為您領航，前方 200 公尺右轉進入忠孝東路，前方有測速拍照，請依速限行駛。"
+        case .customAudio:
+            return "尚未匯入自訂音檔，請點下方「匯入自訂原聲語音檔」選擇您的 MP3 或 M4A 語音即可直接播放真實原聲。"
         case .calmMale:
             return "出發囉，放心交給我領航。前方 200 公尺右轉進入忠孝東路，前方有測速照相，注意車速。"
         case .shinChan:
@@ -127,7 +132,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
     func startNavigationScript(destination: String, minutes: Int, firstTurnSuffix: String?) -> String {
         let base: String
         switch self {
-        case .amapClassic:
+        case .amapClassic, .customAudio:
             base = "青鳥地圖開始導航，前往\(destination)，含即時路況預計 \(minutes) 分鐘。"
         case .calmMale:
             base = "出發囉，目的地\(destination)，預計 \(minutes) 分鐘抵達，請放心交給我領航。"
@@ -150,7 +155,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
 
     func turnFarScript(meters: Int, instruction: String) -> String {
         switch self {
-        case .amapClassic: return "前方 \(meters) 公尺，請準備\(instruction)。"
+        case .amapClassic, .customAudio: return "前方 \(meters) 公尺，請準備\(instruction)。"
         case .calmMale: return "前方 \(meters) 公尺，準備\(instruction)，可提前變換車道。"
         case .shinChan: return "ㄟ～前面 \(meters) 公尺要準備\(instruction)喔，順便看看路邊有沒有漂亮大姊姊～"
         case .robotCat: return "叮咚！前面 \(meters) 公尺要準備\(instruction)囉，早點靠過去比較安心喔！"
@@ -162,7 +167,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
 
     func turnMidScript(meters: Int, instruction: String) -> String {
         switch self {
-        case .amapClassic: return "前方 \(meters) 公尺，\(instruction)。"
+        case .amapClassic, .customAudio: return "前方 \(meters) 公尺，\(instruction)。"
         case .calmMale: return "前方 \(meters) 公尺，\(instruction)，留意左右來車。"
         case .shinChan: return "喔呼呼～前面 \(meters) 公尺要\(instruction)囉，方向燈給它打下去！"
         case .robotCat: return "前方 \(meters) 公尺，記得\(instruction)喔，不要走過頭啦！"
@@ -188,7 +193,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
         }
 
         switch self {
-        case .amapClassic: return "即將\(instruction)\(chain)。"
+        case .amapClassic, .customAudio: return "即將\(instruction)\(chain)。"
         case .calmMale: return "現在路口\(instruction)\(chain)。"
         case .shinChan: return "動感光波！就是現在，給它\(instruction)\(chain)！不理不理～"
         case .robotCat: return "就是現在！\(instruction)\(chain)！"
@@ -200,7 +205,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
 
     func arriveSoonScript(meters: Int, destination: String) -> String {
         switch self {
-        case .amapClassic: return "前方 \(meters) 公尺即將抵達目的地\(destination)。"
+        case .amapClassic, .customAudio: return "前方 \(meters) 公尺即將抵達目的地\(destination)。"
         case .calmMale: return "前方 \(meters) 公尺就快到\(destination)了，可留意停車位置。"
         case .shinChan: return "哇呼～前面 \(meters) 公尺就到\(destination)囉，有巧克比吃嗎？"
         case .robotCat: return "哇！前面 \(meters) 公尺就要到\(destination)囉！"
@@ -212,7 +217,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
 
     func arrivedScript(destination: String) -> String {
         switch self {
-        case .amapClassic: return "已抵達目的地\(destination)，導航結束。"
+        case .amapClassic, .customAudio: return "已抵達目的地\(destination)，導航結束。"
         case .calmMale: return "已抵達\(destination)，祝您一路順心，導航結束。"
         case .shinChan: return "耶～安全抵達\(destination)啦！小白我們下車去玩囉，喔呼呼～"
         case .robotCat: return "鏘鏘！安全抵達\(destination)囉，下次再一起搭任意門出發吧！"
@@ -225,7 +230,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
     func speedCameraScript(distanceMeters: Int, limit: Int, badge: String, isOverspeed: Bool, isSection: Bool) -> String {
         if isOverspeed {
             switch self {
-            case .amapClassic:
+            case .amapClassic, .customAudio:
                 return "前方 \(distanceMeters) 公尺有\(badge)，限速 \(limit) 公里，您已超速，請減速慢行。"
             case .calmMale:
                 return "注意，前方 \(distanceMeters) 公尺有測速，限速 \(limit) 公里，目前超速了，請收油門減速。"
@@ -258,7 +263,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
             }
         }
         switch self {
-        case .amapClassic:
+        case .amapClassic, .customAudio:
             return "前方 \(distanceMeters) 公尺有\(badge)，限速 \(limit) 公里。"
         case .calmMale:
             return "前方 \(distanceMeters) 公尺有測速照相，限速 \(limit) 公里。"
@@ -277,7 +282,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
 
     func rerouteScript() -> String {
         switch self {
-        case .amapClassic: return "您已偏離路線，已為您重新規劃最佳路線。"
+        case .amapClassic, .customAudio: return "您已偏離路線，已為您重新規劃最佳路線。"
         case .calmMale: return "路線已偏離，我已幫您重新計算最佳路線。"
         case .shinChan: return "哎呀走錯路了嗎？沒關係啦～動感小新馬上幫你變出一條新路喔呼呼！"
         case .robotCat: return "咦？走錯路沒關係，哆啦馬上變出新路線囉！"
@@ -289,7 +294,7 @@ enum VoicePackStyle: String, CaseIterable, Identifiable, Codable {
 
     func fasterRouteScript(savedMinutes: Int) -> String {
         switch self {
-        case .amapClassic: return "前方路況變化，發現更省時路線，可節省約 \(savedMinutes) 分鐘，點擊即可切換。"
+        case .amapClassic, .customAudio: return "前方路況變化，發現更省時路線，可節省約 \(savedMinutes) 分鐘，點擊即可切換。"
         case .calmMale: return "前方有塞車狀況，找到更快的避塞路線可省 \(savedMinutes) 分鐘，點擊即可切換。"
         case .shinChan: return "喔呼呼～發現一條不會塞車的秘密捷徑，可以省 \(savedMinutes) 分鐘喔，快點切過去吧！"
         case .robotCat: return "太棒了！找到一條像任意門一樣快的捷徑，可以省下 \(savedMinutes) 分鐘喔，快點切換吧！"
@@ -503,6 +508,7 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(turnVoiceAlertsEnabled, forKey: "bluebird.voice.turnPreAlert") }
     }
     @Published var alertDistanceMeters: Double = 450
+    @Published var isVoicePreviewPlaying: Bool = false
 
     // MARK: - Navigation State
     @Published var selectedDestination: POIItem?

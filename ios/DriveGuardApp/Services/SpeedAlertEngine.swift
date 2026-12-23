@@ -20,6 +20,7 @@ final class SpeedAlertEngine: NSObject {
     static let shared = SpeedAlertEngine()
 
     private let synthesizer = AVSpeechSynthesizer()
+    private var audioPlayer: AVAudioPlayer?
     private var lastSpokenAlertTime: [String: Date] = [:]
     private let cooldownSeconds: TimeInterval = 25
     private var isAudioSessionActive = false
@@ -74,9 +75,28 @@ final class SpeedAlertEngine: NSObject {
     }
 
     private func releaseAudioSessionIfIdle() {
-        guard !synthesizer.isSpeaking, isAudioSessionActive else { return }
+        let playerBusy = audioPlayer?.isPlaying == true
+        guard !synthesizer.isSpeaking, !playerBusy else { return }
+        AppState.shared.isVoicePreviewPlaying = false
+        guard isAudioSessionActive else { return }
         isAudioSessionActive = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Immediately stops any ongoing voice preview, TTS speech, or custom audio clip and restores car music.
+    func stopSpeaking() {
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        if let player = audioPlayer, player.isPlaying {
+            player.stop()
+        }
+        audioPlayer = nil
+        AppState.shared.isVoicePreviewPlaying = false
+        if isAudioSessionActive {
+            isAudioSessionActive = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     func evaluate(location: CLLocation, speedKmh: Int) {
@@ -155,15 +175,24 @@ final class SpeedAlertEngine: NSObject {
             message = "前方 \(alert.distanceMeters) 公尺路況提醒，\(alert.poi.name)，請注意行車安全。"
         }
 
+        let cueSlot: VoiceAudioCueSlot = alert.poi.category == .speedCamera
+            ? (alert.isOverspeeding ? .overspeed : .speedCamera)
+            : .speedCamera
         speak(
             text: message,
             interrupt: true,
             category: .roadAlert,
-            playChime: AppState.shared.chimeBeforeAlert
+            playChime: AppState.shared.chimeBeforeAlert,
+            customCueSlot: cueSlot
         )
     }
 
     func previewVoicePack(_ pack: VoicePackStyle) {
+        AppState.shared.isVoicePreviewPlaying = true
+        if pack == .customAudio, let clipURL = CustomVoicePackManager.shared.bestPreviewAudioURL() {
+            playCustomAudioClip(url: clipURL, playChime: AppState.shared.chimeBeforeAlert)
+            return
+        }
         speak(
             text: pack.previewSentence,
             interrupt: true,
@@ -173,12 +202,41 @@ final class SpeedAlertEngine: NSObject {
         )
     }
 
+    func previewCustomCueSlot(_ slot: VoiceAudioCueSlot) {
+        guard let url = CustomVoicePackManager.shared.audioURL(for: slot) else { return }
+        AppState.shared.isVoicePreviewPlaying = true
+        playCustomAudioClip(url: url, playChime: false)
+    }
+
+    private func playCustomAudioClip(url: URL, playChime: Bool) {
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        audioPlayer?.stop()
+        activateAudioSessionForPrompt()
+        if playChime {
+            AudioServicesPlaySystemSound(1057)
+        }
+        do {
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.volume = AppState.shared.guidanceVolumePreset.utteranceVolume
+            player.prepareToPlay()
+            self.audioPlayer = player
+            player.play()
+        } catch {
+            AppState.shared.isVoicePreviewPlaying = false
+            releaseAudioSessionIfIdle()
+        }
+    }
+
     func speak(
         text: String,
         interrupt: Bool = true,
         overridePack: VoicePackStyle? = nil,
         category: GuidanceSpeechCategory = .roadAlert,
-        playChime: Bool = false
+        playChime: Bool = false,
+        customCueSlot: VoiceAudioCueSlot? = nil
     ) {
         let state = AppState.shared
 
@@ -199,6 +257,21 @@ final class SpeedAlertEngine: NSObject {
             }
         }
 
+        let pack = overridePack ?? state.voicePackStyle
+
+        // If user selected Custom Audio Pack and imported a real MP3/M4A for this slot, play it directly!
+        if pack == .customAudio,
+           let slot = customCueSlot,
+           let clipURL = CustomVoicePackManager.shared.audioURL(for: slot) {
+            playCustomAudioClip(url: clipURL, playChime: playChime)
+            return
+        }
+
+        if interrupt {
+            audioPlayer?.stop()
+            audioPlayer = nil
+        }
+
         activateAudioSessionForPrompt()
 
         if playChime {
@@ -206,7 +279,6 @@ final class SpeedAlertEngine: NSObject {
             AudioServicesPlaySystemSound(1057)
         }
 
-        let pack = overridePack ?? state.voicePackStyle
         let (voice, matchedNativeMale) = resolveVoice(for: pack)
 
         let utterance = AVSpeechUtterance(string: text)
@@ -254,6 +326,15 @@ extension SpeedAlertEngine: AVSpeechSynthesizerDelegate {
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor in
+            self.releaseAudioSessionIfIdle()
+        }
+    }
+}
+
+extension SpeedAlertEngine: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            self.audioPlayer = nil
             self.releaseAudioSessionIfIdle()
         }
     }

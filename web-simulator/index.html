@@ -289,12 +289,15 @@
         <select id="voicePackSelect" title="切換高德風與卡通人物導航語音模式">
           <option value="amap_classic">🗺️ 高德經典女聲</option>
           <option value="calm_male">🎙️ 沉穩男聲領航</option>
-          <option value="cartoon_shinchan">🖍️ 調皮小新（動感卡通）</option>
-          <option value="cartoon_robotcat">🤖 哆啦萬能機器貓</option>
-          <option value="cartoon_pixie">⚡ 萌系元氣小精靈</option>
-          <option value="cartoon_pirate">🏴‍☠️ 熱血海賊船長</option>
+          <option value="custom_audio">🎵 自訂原聲語音包（匯入 MP3）</option>
+          <option value="cartoon_shinchan">🖍️ 調皮小新台詞（系統模擬）</option>
+          <option value="cartoon_robotcat">🤖 哆啦機器貓（系統模擬）</option>
+          <option value="cartoon_pixie">⚡ 元氣小精靈（系統模擬）</option>
+          <option value="cartoon_pirate">🏴‍☠️ 熱血海賊（系統模擬）</option>
           <option value="taiwan_uncle">😎 台味熱情大叔</option>
         </select>
+        <input type="file" id="customAudioFileInput" accept="audio/*" class="hidden" />
+        <button class="scenario-btn" id="btnImportCustomVoice" title="從本機匯入真實 MP3/WAV/M4A 角色語音檔試播">📂 匯入原聲MP3</button>
         <select id="audioVolumeSelect" title="導航獨立音量（比照 Google Maps 較小 / 標準 / 較大）">
           <option value="louder">🔊 音量：較大</option>
           <option value="normal">🔉 音量：標準</option>
