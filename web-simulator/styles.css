@@ -1751,6 +1751,55 @@ body.volvo-sensus #btnOpenFavorites {
   overflow: visible;
 }
 
+.shinchan-cloud-wrap {
+  position: relative;
+  width: 72px;
+  height: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.shinchan-cloud-beam {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 11px solid #fde047;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.9));
+  margin-bottom: -4px;
+  z-index: 2;
+}
+
+.shinchan-cloud-img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  animation: cloudFloat 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 6px 10px rgba(14, 165, 233, 0.45));
+  z-index: 2;
+}
+
+.shinchan-cloud-shadow {
+  width: 42px;
+  height: 10px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.55) 0%, rgba(14, 165, 233, 0) 75%);
+  animation: cloudShadowPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes cloudFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes cloudShadowPulse {
+  0%, 100% { transform: scale(1); opacity: 0.78; }
+  50% { transform: scale(0.84); opacity: 0.45; }
+}
+
 /* Developer Console */
 .dev-console {
   display: grid;

@@ -348,57 +348,31 @@ extension CarPlayMapViewController: MKMapViewDelegate {
     }
 
     private static func makeShinchanMarkerImage() -> UIImage {
-        let size = CGSize(width: 46, height: 50)
+        let size = CGSize(width: 60, height: 68)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { ctx in
             let cg = ctx.cgContext
-            // Forward red-yellow pointer tip at top
+
+            // Soft sky-cyan shadow ellipse under the 3D cloud
+            cg.setFillColor(UIColor.systemCyan.withAlphaComponent(0.35).cgColor)
+            cg.fillEllipse(in: CGRect(x: 11, y: 54, width: 38, height: 10))
+
+            // Forward yellow directional pointer tip at top
             cg.setFillColor(UIColor.systemYellow.cgColor)
-            cg.move(to: CGPoint(x: 23, y: 1))
-            cg.addLine(to: CGPoint(x: 31, y: 12))
-            cg.addLine(to: CGPoint(x: 15, y: 12))
+            cg.move(to: CGPoint(x: 30, y: 1))
+            cg.addLine(to: CGPoint(x: 37, y: 10))
+            cg.addLine(to: CGPoint(x: 23, y: 10))
             cg.closePath()
             cg.fillPath()
 
-            // Red badge circle with yellow border
-            let badgeRect = CGRect(x: 5, y: 8, width: 36, height: 36)
-            cg.setFillColor(UIColor(red: 0.94, green: 0.22, blue: 0.20, alpha: 1).cgColor)
-            cg.fillEllipse(in: badgeRect)
-            cg.setStrokeColor(UIColor.systemYellow.cgColor)
-            cg.setLineWidth(3)
-            cg.strokeEllipse(in: badgeRect)
-
-            // Face
-            let faceRect = CGRect(x: 11, y: 15, width: 24, height: 21)
-            cg.setFillColor(UIColor(red: 1.0, green: 0.85, blue: 0.72, alpha: 1).cgColor)
-            cg.fillEllipse(in: faceRect)
-
-            // Hair cap
-            cg.setFillColor(UIColor.black.cgColor)
-            cg.fillEllipse(in: CGRect(x: 13, y: 12, width: 20, height: 7))
-
-            // Iconic thick black eyebrows
-            cg.setLineWidth(3.5)
-            cg.setLineCap(.round)
-            cg.setStrokeColor(UIColor.black.cgColor)
-            cg.move(to: CGPoint(x: 14, y: 21))
-            cg.addLine(to: CGPoint(x: 21, y: 20))
-            cg.move(to: CGPoint(x: 25, y: 20))
-            cg.addLine(to: CGPoint(x: 32, y: 21))
-            cg.strokePath()
-
-            // Eyes
-            cg.setFillColor(UIColor.black.cgColor)
-            cg.fillEllipse(in: CGRect(x: 16, y: 23.5, width: 4, height: 4))
-            cg.fillEllipse(in: CGRect(x: 26, y: 23.5, width: 4, height: 4))
-
-            // Rosy cheeks + cute O-mouth
-            cg.setFillColor(UIColor.systemPink.withAlphaComponent(0.55).cgColor)
-            cg.fillEllipse(in: CGRect(x: 12.5, y: 28, width: 4.5, height: 3.5))
-            cg.fillEllipse(in: CGRect(x: 29, y: 28, width: 4.5, height: 3.5))
-
-            cg.setFillColor(UIColor(red: 0.88, green: 0.22, blue: 0.25, alpha: 1).cgColor)
-            cg.fillEllipse(in: CGRect(x: 20.5, y: 29.5, width: 5, height: 4.5))
+            if let cloudAvatar = UIImage(named: "ShinchanCloudMarker") {
+                cg.setShadow(offset: CGSize(width: 0, height: 3), blur: 5, color: UIColor.black.withAlphaComponent(0.42).cgColor)
+                cloudAvatar.draw(in: CGRect(x: 3, y: 9, width: 54, height: 54))
+            } else {
+                // Fallback circle if asset unavailable
+                cg.setFillColor(UIColor.systemRed.cgColor)
+                cg.fillEllipse(in: CGRect(x: 12, y: 16, width: 36, height: 36))
+            }
         }
     }
 

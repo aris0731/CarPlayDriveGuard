@@ -847,61 +847,29 @@ struct PhoneRootView: View {
         }
     }
 
-    /// Handcrafted chibi Shin-chan style navigation avatar (red & yellow badge, thick eyebrows, rosy cheeks).
+    /// 3D Pixar-style chibi Shin-chan sitting on a fluffy volumetric cloud with floating shadow aura.
     private var shinchanChibiMarker: some View {
         ZStack {
-            Circle()
-                .fill(Color.yellow.opacity(0.35))
-                .frame(width: 46, height: 46)
-            // Classic red shirt & yellow shorts outer ring
-            Circle()
-                .fill(Color(red: 0.94, green: 0.22, blue: 0.20))
-                .overlay(Circle().stroke(Color.yellow, lineWidth: 2.8))
-                .frame(width: 36, height: 36)
-            // Chibi potato-cheek face + hair + thick black eyebrows
-            VStack(spacing: 0) {
-                Capsule()
-                    .fill(Color.black)
-                    .frame(width: 20, height: 5)
-                    .offset(y: 2)
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color(red: 1.0, green: 0.85, blue: 0.72))
-                        .frame(width: 24, height: 20)
-                    // Iconic twin thick eyebrows
-                    HStack(spacing: 4) {
-                        Capsule()
-                            .fill(Color.black)
-                            .frame(width: 8, height: 3.4)
-                            .rotationEffect(.degrees(-8))
-                        Capsule()
-                            .fill(Color.black)
-                            .frame(width: 8, height: 3.4)
-                            .rotationEffect(.degrees(8))
-                    }
-                    .offset(y: -4.5)
-                    // Big round cartoon eyes
-                    HStack(spacing: 6) {
-                        Circle().fill(Color.black).frame(width: 4.2, height: 4.2)
-                            .overlay(Circle().fill(Color.white).frame(width: 1.4, height: 1.4).offset(x: -0.7, y: -0.7))
-                        Circle().fill(Color.black).frame(width: 4.2, height: 4.2)
-                            .overlay(Circle().fill(Color.white).frame(width: 1.4, height: 1.4).offset(x: -0.7, y: -0.7))
-                    }
-                    .offset(y: 0.5)
-                    // Rosy cheeks + O-mouth
-                    HStack(spacing: 11) {
-                        Circle().fill(Color.pink.opacity(0.55)).frame(width: 4, height: 4)
-                        Circle().fill(Color.pink.opacity(0.55)).frame(width: 4, height: 4)
-                    }
-                    .offset(y: 4)
-                    Circle()
-                        .fill(Color(red: 0.88, green: 0.24, blue: 0.28))
-                        .frame(width: 4.2, height: 4.2)
-                        .offset(y: 5.5)
-                }
-            }
+            // Soft cloud ground shadow & sky glow
+            Ellipse()
+                .fill(Color.cyan.opacity(0.32))
+                .frame(width: 44, height: 14)
+                .blur(radius: 3)
+                .offset(y: 22)
+
+            // Forward golden directional chevron ahead of the cloud
+            Image(systemName: "chevron.up")
+                .font(.system(size: 11, weight: .black))
+                .foregroundStyle(Color.yellow)
+                .shadow(color: .black.opacity(0.6), radius: 2)
+                .offset(y: -30)
+
+            Image("ShinchanCloudMarker")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 58, height: 58)
+                .shadow(color: Color.cyan.opacity(0.45), radius: 6, y: 3)
         }
-        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
     }
 
     // MARK: - Shared Lists & Helpers

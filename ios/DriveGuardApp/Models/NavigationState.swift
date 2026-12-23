@@ -17,7 +17,7 @@ enum VehicleIconStyle: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .xc60: return "🚙 Volvo XC60 休旅車"
         case .bluebird: return "🐦 飛翔青鳥車標"
-        case .shinchan: return "🖍️ 調皮小新車標（卡通）"
+        case .shinchan: return "☁️ 3D 雲朵小新（立體）"
         case .waterdrop: return "💧 晶瑩水滴車標"
         case .sport: return "🏎️ 性能超跑"
         case .arrow: return "🧭 經典 3D 箭頭"
